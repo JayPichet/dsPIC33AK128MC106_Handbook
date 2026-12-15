@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ภาคผนวก ข — สูตร ค่า Register และคำศัพท์ — คู่มือ dsPIC33AK128MC106</title><link rel="stylesheet" href="assets/book.css"></head>
+<body>
+<div class="topbar"><div class="in"><a class="brand" href="index.html"><i>DSC</i>คู่มือ dsPIC33AK128MC106</a><span class="sp"></span><a class="nav" href="appx-a-board.html">← ก่อนหน้า</a></div></div>
+<div class="wrap"><nav class="toc"><h4>สารบัญ</h4><ol><li><a href="index.html">หน้าแรก · สารบัญ</a></li><li><a href="ch01-overview.html">1. รู้จัก dsPIC33AK128MC106</a></li><li><a href="ch02-tools.html">2. เครื่องมือ บอร์ด และ Project แรก</a></li><li><a href="ch03-clock.html">3. ระบบ Clock</a></li><li><a href="ch04-gpio.html">4. GPIO และ Peripheral Pin Select</a></li><li><a href="ch05-interrupt.html">5. Interrupt</a></li><li><a href="ch06-timer.html">6. Timer1 และ SCCP</a></li><li><a href="ch07-uart.html">7. UART และ printf</a></li><li><a href="ch08-adc.html">8. ADC 12-bit 40 Msps</a></li><li><a href="ch09-pwm.html">9. PWM ความละเอียดสูง</a></li><li><a href="ch10-spi.html">10. SPI และจอ TFT ILI9341</a></li><li><a href="ch11-i2c.html">11. I2C</a></li><li><a href="ch12-safety.html">12. Safety, Reset และมาตรฐานการเขียนโค้ด</a></li><li><a href="appx-a-board.html">ก — แผนผังขาบอร์ด Curiosity</a></li><li><a href="appx-b-reference.html" class="cur">ข — สูตร ค่า Register และคำศัพท์</a><div class="sec"><a href="#clock">สรุปความถี่ clock (ค่ามาตรฐานทีม)</a><a href="#formulas">สูตรทั้งหมดในเล่ม</a><a href="#regs">ค่า register ที่ใช้บ่อย</a><a href="#isr">ชื่อ ISR และ bit ของ interrupt</a><a href="#glossary">อภิธานศัพท์</a></div></li></ol></nav>
+<main class="page">
+<header class="chap-head"><span class="big">ข</span><div class="chap-no">ภาคผนวก</div><h1>สูตร ค่า Register และคำศัพท์</h1><p class="lead">สรุปทุกสูตรในเล่ม + อภิธานศัพท์</p></header><h2 id="clock">สรุปความถี่ clock (ค่ามาตรฐานทีม)</h2>
+<table>
+  <tr><th>สัญญาณ</th><th class="m">ความถี่</th><th>ใช้กับ</th></tr>
+  <tr><td>FRC</td><td class="m">8 MHz</td><td>ต้นทาง PLL1, PLL2 และ CLK Gen 12</td></tr>
+  <tr><td>PLL1 VCO / Out / VCO Div</td><td class="m">1600 / 400 / 200 MHz</td><td>CLK Gen 1 (CPU), CLK Gen 5 (PWM)</td></tr>
+  <tr><td>PLL2 VCO / Out / VCO Div</td><td class="m">640 / 80 / 320 MHz</td><td>CLK Gen 6 (ADC), 8 (UART), 9 (SPI)</td></tr>
+  <tr><td>Standard peripheral bus</td><td class="m">100 MHz</td><td>Timer1, I2C</td></tr>
+  <tr><td>SCCP tick</td><td class="m">125 kHz</td><td>CLK Gen 12 ÷ 64</td></tr>
+</table>
+
+<h2 id="formulas">สูตรทั้งหมดในเล่ม</h2>
+<table>
+  <tr><th>เรื่อง</th><th>สูตร</th><th>ตัวอย่าง</th><th>บท</th></tr>
+  <tr><td>PLL VCO</td><td class="m">F_VCO = F_in × M / N1</td><td class="m">8 × 200 = 1600 MHz</td><td>3</td></tr>
+  <tr><td>PLL Out</td><td class="m">F_VCO / (N2 × N3)</td><td class="m">1600 / 4 = 400 MHz</td><td>3</td></tr>
+  <tr><td>PLL VCO Div</td><td class="m">F_VCO / (2 × INTDIV)</td><td class="m">1600 / 8 = 200 MHz</td><td>3</td></tr>
+  <tr><td>RP ของขา</td><td class="m">1 + 16 × port + bit</td><td class="m">RD1 → RP50</td><td>4</td></tr>
+  <tr><td>Timer1</td><td class="m">PR1 = T × 100 MHz − 1</td><td class="m">1 ms → 99,999</td><td>6</td></tr>
+  <tr><td>SCCP timer</td><td class="m">CCPxPR = T × 125 kHz − 1</td><td class="m">250 ms → 31,249</td><td>6</td></tr>
+  <tr><td>UART (fractional)</td><td class="m">UxBRG = F_clk / baud</td><td class="m">320 MHz, 9600 → 33,333</td><td>7</td></tr>
+  <tr><td>เวลาส่ง 1 ตัวอักษร</td><td class="m">10 / baud</td><td class="m">9600 → 1.04 ms</td><td>7</td></tr>
+  <tr><td>ADC → mV</td><td class="m">raw × 3300 / 4095</td><td class="m">2048 → 1650 mV</td><td>8</td></tr>
+  <tr><td>PWM คาบ</td><td class="m">PGxPER = 16 × F_PG / F_PWM − 16</td><td class="m">100 kHz → 63,984</td><td>9</td></tr>
+  <tr><td>PWM duty</td><td class="m">PGxDC = (PGxPER + 16) × duty</td><td class="m">50 % → 32,000</td><td>9</td></tr>
+  <tr><td>PWM dead time</td><td class="m">PGxDT = 16 × F_PG × t</td><td class="m">0.5 µs → 3,200</td><td>9</td></tr>
+  <tr><td>SPI</td><td class="m">SPIxBRG = F_clk / (2 × F_SCK) − 1</td><td class="m">4 MHz → 39</td><td>10</td></tr>
+  <tr><td>I2C</td><td class="m">BRG = (1/(2F) − 200 ns) × 100 MHz − 3</td><td class="m">100 kHz → 477</td><td>11</td></tr>
+</table>
+
+<h2 id="regs">ค่า register ที่ใช้บ่อย</h2>
+<table>
+  <tr><th>Register</th><th class="m">ค่า</th><th>ความหมาย</th></tr>
+  <tr><td class="m">PLL1DIV / VCO1DIV</td><td class="m">0x0100C821 / 0x00040000</td><td>M 200, N2 4, N3 1 / INTDIV 4</td></tr>
+  <tr><td class="m">PLL2DIV / VCO2DIV</td><td class="m">0x01005022 / 0x00010000</td><td>M 80, N2 4, N3 2 / INTDIV 1</td></tr>
+  <tr><td class="m">PR1</td><td class="m">0x0001869F</td><td>1 ms</td></tr>
+  <tr><td class="m">CCP1CON1 / CCP1PR</td><td class="m">0x1C0 / 0x7A11</td><td>CLK Gen 12, 1:64 / 250 ms</td></tr>
+  <tr><td class="m">U1CON / U1BRG</td><td class="m">0x0A000000 / 0x8235</td><td>8N1, CLK Gen 8, fractional / 9600</td></tr>
+  <tr><td class="m">AD1CH0CON</td><td class="m">0x3001</td><td>AD1AN6, SAMC 0.5 TAD, software trigger</td></tr>
+  <tr><td class="m">PG3PER / PG3DC / PG3DT</td><td class="m">0xF9F0 / 0x7D00 / 0x0C800500</td><td>100 kHz / 50 % / DTH 0.5 µs, DTL 0.2 µs</td></tr>
+  <tr><td class="m">SPI1BRG / SPI1CON1</td><td class="m">0x4FF / 0x25</td><td>125 kHz / Mode 1</td></tr>
+  <tr><td class="m">SPI1BRG / SPI1CON1</td><td class="m">39 / 0x125</td><td>4 MHz / Mode 0 (จอ TFT)</td></tr>
+  <tr><td class="m">I2C1CON1 / I2C1xBRG</td><td class="m">0x9000 / 0x1DD</td><td>ON, 7-bit / 100 kHz</td></tr>
+</table>
+
+<h2 id="isr">ชื่อ ISR และ bit ของ interrupt</h2>
+<table>
+  <tr><th>ISR</th><th>Flag / Enable</th><th>Priority</th></tr>
+  <tr><td class="m">_CLKFInterrupt</td><td class="m">IFS0/IEC0 CLKFAIL</td><td class="m">IPC1 CLKFAILIP</td></tr>
+  <tr><td class="m">_T1Interrupt</td><td class="m">IFS1/IEC1 T1</td><td class="m">IPC6 T1IP</td></tr>
+  <tr><td class="m">_CCT1Interrupt</td><td class="m">IFS1/IEC1 CCT1</td><td class="m">IPC6 CCT1IP</td></tr>
+  <tr><td class="m">_I2C1Interrupt</td><td class="m">IFS2/IEC2 I2C1</td><td class="m">IPC10 I2C1IP</td></tr>
+  <tr><td class="m">_AD1CH0..2Interrupt</td><td class="m">IFS4/IEC4 AD1CHn</td><td class="m">IPC18 AD1CHnIP</td></tr>
+</table>
+
+<h2 id="glossary">อภิธานศัพท์</h2>
+<table>
+  <tr><th>คำ</th><th>ความหมาย</th></tr>
+  <tr><td>ACK / NACK</td><td>สัญญาณตอบรับ/ไม่ตอบรับบน I2C</td></tr>
+  <tr><td>Accumulator</td><td>register ขนาดใหญ่ (72-bit) สำหรับสะสมผลคูณใน DSP</td></tr>
+  <tr><td>BFRC</td><td>Backup FRC — oscillator สำรอง 8 MHz</td></tr>
+  <tr><td>BRG</td><td>Baud Rate Generator — ตัวหาร clock ของ UART/SPI/I2C</td></tr>
+  <tr><td>Callback</td><td>ฟังก์ชันของเราที่ driver เรียกเมื่อเกิดเหตุการณ์ (มักทำงานใน ISR)</td></tr>
+  <tr><td>CLK Gen</td><td>Clock Generator — วงจรเลือกแหล่งและหาร clock จ่ายให้ peripheral</td></tr>
+  <tr><td>Complementary</td><td>PWM สองขาที่เป็นตรงข้ามกัน พร้อม dead time</td></tr>
+  <tr><td>Dead time</td><td>ช่วงที่ทั้งสองขา PWM ดับ เพื่อกันลัดวงจร</td></tr>
+  <tr><td>Debounce</td><td>การกรองการเด้งของหน้าสัมผัสปุ่ม</td></tr>
+  <tr><td>DFP</td><td>Device Family Pack — ไฟล์ข้อมูลชิปสำหรับ compiler/debugger</td></tr>
+  <tr><td>DMT</td><td>Deadman Timer — ตรวจการเดินของโปรแกรมด้วยการนับคำสั่ง</td></tr>
+  <tr><td>DSC</td><td>Digital Signal Controller — MCU ที่มี DSP ในตัว</td></tr>
+  <tr><td>ECC</td><td>Error Correcting Code — ตรวจและแก้ bit ผิดในหน่วยความจำ</td></tr>
+  <tr><td>ENOB</td><td>Effective Number of Bits — ความละเอียดจริงของ ADC หลังรวม noise</td></tr>
+  <tr><td>FIFO</td><td>บัฟเฟอร์เข้าก่อนออกก่อน</td></tr>
+  <tr><td>FPU</td><td>Floating Point Unit — หน่วยคำนวณเลขทศนิยม</td></tr>
+  <tr><td>FRC</td><td>Fast RC oscillator ภายใน 8 MHz</td></tr>
+  <tr><td>FSCM</td><td>Fail-Safe Clock Monitor — ตรวจ clock หยุดแล้วสลับไป BFRC</td></tr>
+  <tr><td>ICSP</td><td>In-Circuit Serial Programming — โปรแกรมชิปบนบอร์ดผ่าน PGC/PGD</td></tr>
+  <tr><td>ISR</td><td>Interrupt Service Routine</td></tr>
+  <tr><td>IVT</td><td>Interrupt Vector Table — ตารางที่อยู่ของ ISR</td></tr>
+  <tr><td>MADCTL</td><td>คำสั่ง 0x36 ของ ILI9341 กำหนดทิศทางและลำดับสีของจอ</td></tr>
+  <tr><td>MCC Melody</td><td>MPLAB Code Configurator — สร้างโค้ด driver จากการตั้งค่าแบบ GUI</td></tr>
+  <tr><td>PKOB4</td><td>PICkit On-Board 4 — debugger บนบอร์ด Curiosity</td></tr>
+  <tr><td>PLL</td><td>Phase-Locked Loop — วงจรคูณความถี่</td></tr>
+  <tr><td>PPS</td><td>Peripheral Pin Select — เลือกขาให้ peripheral</td></tr>
+  <tr><td>RGB565</td><td>รูปแบบสี 16 bit: แดง 5, เขียว 6, น้ำเงิน 5 bit</td></tr>
+  <tr><td>SAMC</td><td>เวลา sampling ของ ADC (หน่วย TAD)</td></tr>
+  <tr><td>SCCP</td><td>Single Capture/Compare/PWM — timer อเนกประสงค์</td></tr>
+  <tr><td>SFR</td><td>Special Function Register — register ควบคุม peripheral</td></tr>
+  <tr><td>TAD</td><td>คาบ clock ของ ADC (12.5 ns ที่ใช้ในเล่ม)</td></tr>
+  <tr><td>Trap</td><td>interrupt จากความผิดพลาดร้ายแรง</td></tr>
+  <tr><td>WDT</td><td>Watchdog Timer — reset ชิปเมื่อโปรแกรมค้าง</td></tr>
+</table>
+
+<div class="pager"><a href="appx-a-board.html"><small>← ก่อนหน้า</small>ภาคผนวก ก — แผนผังขาบอร์ด Curiosity</a><span></span></div>
+<div class="foot">คู่มือ dsPIC33AK128MC106 · ฉบับที่ 1 (ธันวาคม 2569) · อ้างอิง Data Sheet DS70005539C, XC-DSC v4.00.00, MCC Melody 5.7.1</div>
+</main></div>
+</body></html>

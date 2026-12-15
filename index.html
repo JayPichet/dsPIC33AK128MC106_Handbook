@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>หน้าแรก — คู่มือ dsPIC33AK128MC106</title><link rel="stylesheet" href="assets/book.css"></head>
+<body>
+<div class="topbar"><div class="in"><a class="brand" href="index.html"><i>DSC</i>คู่มือ dsPIC33AK128MC106</a><span class="sp"></span><a class="nav" href="ch01-overview.html">ถัดไป →</a></div></div>
+<div class="wrap"><nav class="toc"><h4>สารบัญ</h4><ol><li><a href="index.html" class="cur">หน้าแรก · สารบัญ</a></li><li><a href="ch01-overview.html">1. รู้จัก dsPIC33AK128MC106</a></li><li><a href="ch02-tools.html">2. เครื่องมือ บอร์ด และ Project แรก</a></li><li><a href="ch03-clock.html">3. ระบบ Clock</a></li><li><a href="ch04-gpio.html">4. GPIO และ Peripheral Pin Select</a></li><li><a href="ch05-interrupt.html">5. Interrupt</a></li><li><a href="ch06-timer.html">6. Timer1 และ SCCP</a></li><li><a href="ch07-uart.html">7. UART และ printf</a></li><li><a href="ch08-adc.html">8. ADC 12-bit 40 Msps</a></li><li><a href="ch09-pwm.html">9. PWM ความละเอียดสูง</a></li><li><a href="ch10-spi.html">10. SPI และจอ TFT ILI9341</a></li><li><a href="ch11-i2c.html">11. I2C</a></li><li><a href="ch12-safety.html">12. Safety, Reset และมาตรฐานการเขียนโค้ด</a></li><li><a href="appx-a-board.html">ก — แผนผังขาบอร์ด Curiosity</a></li><li><a href="appx-b-reference.html">ข — สูตร ค่า Register และคำศัพท์</a></li></ol></nav>
+<main class="page">
+<section class="cover">
+  <div class="k">HANDBOOK · ฉบับที่ 1</div>
+  <h1>คู่มือไมโครคอนโทรลเลอร์<br><span>dsPIC33AK128MC106</span></h1>
+  <p>เรียนรู้ DSC 32-bit 200 MHz ของ Microchip ตั้งแต่พื้นฐานจนใช้งานจริง ด้วย VS Code + MPLAB Extensions, XC-DSC และบอร์ด dsPIC33 Curiosity — พร้อมตัวอย่างโค้ด สูตรคำนวณ และข้อควรระวังจากการทดลองจริงของทีม R&amp;D</p>
+  <div class="meta">dsPIC33 Curiosity Platform EV74H48A + GP DIM EV02G02A · XC-DSC v4.00.00 · DFP 1.6.272 · MCC Melody 5.7.1</div>
+</section>
+
+<h2 id="preface">คำนำ</h2>
+<p>dsPIC33AK128MC106 เป็น Digital Signal Controller (DSC) รุ่นแรก ๆ ในตระกูล dsPIC33A ที่ใช้ CPU 32-bit ความเร็ว 200 MHz มีหน่วยคำนวณเลขทศนิยม (FPU) และมีวงจร analog กับ PWM ความเร็วสูงอยู่ในตัว ชิปนี้ออกแบบมาเพื่องานควบคุมแบบเวลาจริง เช่น ขับมอเตอร์ แหล่งจ่ายไฟแบบดิจิทัล และอินเวอร์เตอร์</p>
+<p>คู่มือเล่มนี้เขียนสำหรับวิศวกรและนักศึกษาที่เพิ่งเริ่มใช้ชิปนี้ เนื้อหาเรียงจากเรื่องที่ต้องรู้ก่อน (เครื่องมือ, clock, ขา I/O, interrupt) ไปจนถึง peripheral ที่ใช้บ่อย (Timer, UART, ADC, PWM, SPI, I2C) และปิดท้ายด้วยเรื่องความปลอดภัยของระบบและมาตรฐานการเขียนโค้ดของทีม ทุกบทมีค่าจริงที่ใช้บนบอร์ด Curiosity ซึ่งนำไปทดลองตามได้ทันที</p>
+
+<h2 id="how">วิธีใช้คู่มือเล่มนี้</h2>
+<ul>
+  <li><b>อ่านบทที่ 1–5 ตามลำดับ</b> เพราะทุก peripheral ต้องใช้ clock, ขา I/O และ interrupt</li>
+  <li><b>บทที่ 6–11 อ่านแยกได้</b> แต่ละบทอธิบายหลักการ → ค่าที่ตั้งใน MCC → สูตรคำนวณ register → โค้ดตัวอย่าง → ข้อควรระวัง → แบบฝึกหัด</li>
+  <li><b>บทที่ 12</b> รวบรวมกฎที่ทำให้โค้ดทำงานได้เสถียร ควรอ่านก่อนเริ่มงานจริง</li>
+  <li><b>ภาคผนวก</b> ใช้เปิดค้นระหว่างทำงาน: ขาบนบอร์ด, สูตรทั้งหมด, คำศัพท์</li>
+</ul>
+
+<h3>สัญลักษณ์ในเล่ม</h3>
+<div class="box note"><b>หมายเหตุ</b><p>ข้อมูลเสริมที่ช่วยให้เข้าใจลึกขึ้น</p></div>
+<div class="box tip"><b>เคล็ดลับ</b><p>วิธีทำที่สะดวกหรือปลอดภัยกว่า</p></div>
+<div class="box warn"><b>ระวัง</b><p>จุดที่ทำให้โปรแกรมผิดพลาดหรือฮาร์ดแวร์เสียหายได้</p></div>
+<div class="box std"><b>มาตรฐานทีม</b><p>กฎจาก Coding Standards ของทีมที่ต้องทำตาม</p></div>
+<p>ชื่อ register และ bit เขียนแบบ datasheet เช่น <code>PR1</code>, <code>T1CONbits.ON</code> · เลขฐานสิบหกขึ้นต้นด้วย <code>0x</code> · หน้า datasheet อ้างอิงฉบับ DS70005539C</p>
+
+<h2 id="contents">สารบัญ</h2>
+<ul class="chaplist"><li><a href="ch01-overview.html"><span class="no">1</span><span><b>รู้จัก dsPIC33AK128MC106</b><small>DSC คืออะไร, ตระกูล, ภายในชิป, หน่วยความจำ</small></span></a></li><li><a href="ch02-tools.html"><span class="no">2</span><span><b>เครื่องมือ บอร์ด และ Project แรก</b><small>VS Code + MPLAB, XC-DSC, MCC, บอร์ด Curiosity, ไฟกะพริบ</small></span></a></li><li><a href="ch03-clock.html"><span class="no">3</span><span><b>ระบบ Clock</b><small>FRC, PLL1/PLL2, Clock Generator, FSCM</small></span></a></li><li><a href="ch04-gpio.html"><span class="no">4</span><span><b>GPIO และ Peripheral Pin Select</b><small>TRIS/LAT/PORT/ANSEL, ปุ่มกด, debounce, PPS</small></span></a></li><li><a href="ch05-interrupt.html"><span class="no">5</span><span><b>Interrupt</b><small>IFS/IEC/IPC, ลำดับความสำคัญ, ISR และ callback</small></span></a></li><li><a href="ch06-timer.html"><span class="no">6</span><span><b>Timer1 และ SCCP</b><small>คาบเวลา, tick 1 ms, งานตามรอบเวลา</small></span></a></li><li><a href="ch07-uart.html"><span class="no">7</span><span><b>UART และ printf</b><small>Baud rate, PPS, printf, รับข้อมูล</small></span></a></li><li><a href="ch08-adc.html"><span class="no">8</span><span><b>ADC 12-bit 40 Msps</b><small>Channel, trigger, เวลา sampling, อ่านค่า POT</small></span></a></li><li><a href="ch09-pwm.html"><span class="no">9</span><span><b>PWM ความละเอียดสูง</b><small>คาบ, duty, dead time, complementary</small></span></a></li><li><a href="ch10-spi.html"><span class="no">10</span><span><b>SPI และจอ TFT ILI9341</b><small>SPI host, mode, ความเร็ว, ขับจอ 2.4 นิ้ว</small></span></a></li><li><a href="ch11-i2c.html"><span class="no">11</span><span><b>I2C</b><small>บัส I2C, ความเร็ว, address, driver แบบ non-blocking</small></span></a></li><li><a href="ch12-safety.html"><span class="no">12</span><span><b>Safety, Reset และมาตรฐานการเขียนโค้ด</b><small>WDT, DMT, FSCM, Trap, กฎของทีม</small></span></a></li><li><a href="appx-a-board.html"><span class="no">ก</span><span><b>ก — แผนผังขาบอร์ด Curiosity</b><small>ขาที่ต่อกับ LED ปุ่ม UART mikroBUS</small></span></a></li><li><a href="appx-b-reference.html"><span class="no">ข</span><span><b>ข — สูตร ค่า Register และคำศัพท์</b><small>สรุปทุกสูตรในเล่ม + อภิธานศัพท์</small></span></a></li></ul>
+
+<h2 id="setup">สิ่งที่ต้องเตรียม</h2>
+<table>
+  <tr><th>รายการ</th><th>รุ่น / เวอร์ชัน</th><th>หมายเหตุ</th></tr>
+  <tr><td>บอร์ดหลัก</td><td>dsPIC33 Curiosity Platform Development Board (EV74H48A)</td><td>มี debugger PKOB4 และ USB-UART ในตัว</td></tr>
+  <tr><td>บอร์ด DIM</td><td>dsPIC33AK128MC106 General Purpose DIM (EV02G02A)</td><td>เสียบบนบอร์ดหลัก</td></tr>
+  <tr><td>โปรแกรมเขียนโค้ด</td><td>Visual Studio Code + MPLAB Extensions</td><td>MPLAB, Platform for MPLAB, CMake Runner, Debug Adapter, MCC, VSLABX</td></tr>
+  <tr><td>Compiler</td><td>MPLAB XC-DSC v4.00.00</td><td>มีเวอร์ชันใช้ฟรี</td></tr>
+  <tr><td>Device pack</td><td>dsPIC33AK-MC_DFP v1.6.272</td><td>ติดตั้งผ่าน MPLAB extension</td></tr>
+  <tr><td>ตัวสร้างโค้ด</td><td>MCC Melody 5.7.1</td><td>ตั้งค่า peripheral แบบ GUI</td></tr>
+  <tr><td>อุปกรณ์เสริม (บทที่ 10–11)</td><td>จอ TFT 2.4" ILI9341 (MSP2402), อุปกรณ์ I2C</td><td>ไม่จำเป็นสำหรับบทอื่น</td></tr>
+</table>
+
+<h2 id="sources">เอกสารอ้างอิงหลัก</h2>
+<ul>
+  <li>dsPIC33AK128MC106 Family Data Sheet — DS70005539C</li>
+  <li>dsPIC33AK128MC106 General Purpose DIM Information Sheet — DS70005556B</li>
+  <li>dsPIC33 Curiosity Platform Development Board User's Guide — DS70005562D</li>
+  <li>ILI9341 Datasheet และคู่มือโมดูล MSP2402 (บทที่ 10)</li>
+  <li>Project อ้างอิงของทีม (Ref, UART, ADC, PWM, I2C, SPI, TFT) และ Coding Standards — dsPIC33AK128MC106</li>
+</ul>
+<div class="box warn"><b>ระวัง</b><p>ตัวเลขในเล่มนี้ใช้ได้กับ datasheet ฉบับ C และเครื่องมือเวอร์ชันที่ระบุ ถ้าอัปเดตเครื่องมือหรือ datasheet ฉบับใหม่ ให้ตรวจค่ากับเอกสารล่าสุดอีกครั้ง</p></div>
+
+<div class="pager"><span></span><a class="nx" href="ch01-overview.html"><small>ถัดไป →</small>บทที่ 1 รู้จัก dsPIC33AK128MC106</a></div>
+<div class="foot">คู่มือ dsPIC33AK128MC106 · ฉบับที่ 1 (ธันวาคม 2569) · อ้างอิง Data Sheet DS70005539C, XC-DSC v4.00.00, MCC Melody 5.7.1</div>
+</main></div>
+</body></html>

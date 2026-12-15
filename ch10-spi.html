@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SPI และจอ TFT ILI9341 — คู่มือ dsPIC33AK128MC106</title><link rel="stylesheet" href="assets/book.css"></head>
+<body>
+<div class="topbar"><div class="in"><a class="brand" href="index.html"><i>DSC</i>คู่มือ dsPIC33AK128MC106</a><span class="sp"></span><a class="nav" href="ch09-pwm.html">← ก่อนหน้า</a><a class="nav" href="ch11-i2c.html">ถัดไป →</a></div></div>
+<div class="wrap"><nav class="toc"><h4>สารบัญ</h4><ol><li><a href="index.html">หน้าแรก · สารบัญ</a></li><li><a href="ch01-overview.html">1. รู้จัก dsPIC33AK128MC106</a></li><li><a href="ch02-tools.html">2. เครื่องมือ บอร์ด และ Project แรก</a></li><li><a href="ch03-clock.html">3. ระบบ Clock</a></li><li><a href="ch04-gpio.html">4. GPIO และ Peripheral Pin Select</a></li><li><a href="ch05-interrupt.html">5. Interrupt</a></li><li><a href="ch06-timer.html">6. Timer1 และ SCCP</a></li><li><a href="ch07-uart.html">7. UART และ printf</a></li><li><a href="ch08-adc.html">8. ADC 12-bit 40 Msps</a></li><li><a href="ch09-pwm.html">9. PWM ความละเอียดสูง</a></li><li><a href="ch10-spi.html" class="cur">10. SPI และจอ TFT ILI9341</a><div class="sec"><a href="#basics">พื้นฐาน SPI</a><a href="#modes">SPI mode</a><a href="#brg">ความเร็ว</a><a href="#mcc">ตั้งค่าใน MCC</a><a href="#tft">กรณีศึกษา: จอ TFT 2.4" ILI9341</a><a href="#exercise">แบบฝึกหัด</a></div></li><li><a href="ch11-i2c.html">11. I2C</a></li><li><a href="ch12-safety.html">12. Safety, Reset และมาตรฐานการเขียนโค้ด</a></li><li><a href="appx-a-board.html">ก — แผนผังขาบอร์ด Curiosity</a></li><li><a href="appx-b-reference.html">ข — สูตร ค่า Register และคำศัพท์</a></li></ol></nav>
+<main class="page">
+<header class="chap-head"><span class="big">10</span><div class="chap-no">บทที่ 10</div><h1>SPI และจอ TFT ILI9341</h1><p class="lead">SPI host, mode, ความเร็ว, ขับจอ 2.4 นิ้ว</p></header><div class="goals"><b>เมื่ออ่านบทนี้จบ คุณจะ</b><ul>
+<li>เข้าใจสายสัญญาณ SPI และ 4 mode ของ SPI</li>
+<li>คำนวณ SPIxBRG และตั้งค่า SPIxCON1 ให้ตรงกับอุปกรณ์</li>
+<li>ใช้ driver SPI ของ MCC และรู้ข้อจำกัดของมัน</li>
+<li>ขับจอ TFT 2.4 นิ้ว (ILI9341) ให้แสดงข้อความได้</li></ul></div>
+
+<h2 id="basics"><span class="n">10.1</span>พื้นฐาน SPI</h2>
+<p>SPI เป็นการสื่อสารแบบ synchronous มีสาย clock ทำให้ส่งได้เร็วหลาย MHz ฝั่งที่สร้าง clock เรียกว่า <b>host</b> (ในเล่มนี้คือ dsPIC) ฝั่งที่รับเรียกว่า <b>client</b></p>
+<table>
+  <tr><th>สาย</th><th>ชื่อใน dsPIC</th><th>หน้าที่</th></tr>
+  <tr><td>SCK</td><td class="m">SCK1OUT / SCK1IN</td><td>clock จาก host</td></tr>
+  <tr><td>MOSI</td><td class="m">SDO1</td><td>ข้อมูลจาก host ไป client</td></tr>
+  <tr><td>MISO</td><td class="m">SDI1</td><td>ข้อมูลจาก client กลับ host</td></tr>
+  <tr><td>CS</td><td>GPIO ธรรมดา</td><td>เลือก client (active-low) — ต่อ client หนึ่งตัวต่อหนึ่งขา</td></tr>
+</table>
+<p>ทุก clock หนึ่งรอบ ทั้งสองฝั่งส่งและรับ 1 bit พร้อมกัน ดังนั้นการส่ง 1 byte จะได้รับ 1 byte กลับมาเสมอ</p>
+
+<h2 id="modes"><span class="n">10.2</span>SPI mode</h2>
+<p>mode กำหนดว่าขา clock ว่างเป็นระดับใด (CKP) และอ่านข้อมูลที่ขอบไหน (CKE) ต้องตั้งให้ตรงกับ datasheet ของอุปกรณ์ ไม่อย่างนั้นข้อมูลจะเลื่อนไป 1 bit</p>
+<table>
+  <caption>ตาราง 10-1 SPI mode กับ bit ใน SPIxCON1 (ความหมายแบบ MCC Melody)</caption>
+  <tr><th>Mode</th><th>CKP (clock ว่าง)</th><th>CKE</th><th>ตัวอย่างอุปกรณ์</th></tr>
+  <tr class="hl"><td>Mode 0</td><td>0 (Low)</td><td>1</td><td>ILI9341, SD card, flash ส่วนใหญ่</td></tr>
+  <tr><td>Mode 1</td><td>0 (Low)</td><td>0</td><td>ค่าที่ project SPI ของทีมใช้ทดลอง</td></tr>
+  <tr><td>Mode 2</td><td>1 (High)</td><td>1</td><td></td></tr>
+  <tr><td>Mode 3</td><td>1 (High)</td><td>0</td><td></td></tr>
+</table>
+
+<h2 id="brg"><span class="n">10.3</span>ความเร็ว</h2>
+<div class="formula"><span class="lbl">สูตร 10-1 (Data Sheet Equation 19-1) · clock = CLK Gen 9 = 320 MHz</span>
+F<sub>SCK</sub> = F<sub>clk</sub> / (2 × (SPIxBRG + 1)) &nbsp;→&nbsp; SPIxBRG = F<sub>clk</sub> / (2 × F<sub>SCK</sub>) − 1<br>
+125 kHz → 1,279 · 4 MHz → 39 · 10 MHz → 15</div>
+<p>SPIxBRG เป็นจำนวนเต็ม ความเร็วจริงอาจไม่ตรงกับที่ขอ ให้คำนวณกลับเสมอ และ <b>ห้ามเกินความเร็วสูงสุดของอุปกรณ์</b></p>
+
+<h2 id="mcc"><span class="n">10.4</span>ตั้งค่าใน MCC</h2>
+<table>
+  <tr><th>ช่อง</th><th>project SPI ของทีม</th><th>สำหรับจอ ILI9341</th></tr>
+  <tr><td>PLIB</td><td>SPI1 Host</td><td>SPI1 Host</td></tr>
+  <tr><td>Clock</td><td>CLK Gen 9 (320 MHz)</td><td>CLK Gen 9</td></tr>
+  <tr><td>Speed</td><td>125 kHz</td><td>4 MHz (สูงสุด 10 MHz)</td></tr>
+  <tr><td>Mode</td><td>Mode 1</td><td>Mode 0</td></tr>
+  <tr><td>Data Input Sample</td><td>Middle</td><td>Middle</td></tr>
+  <tr><td>Data Width</td><td>8</td><td>8</td></tr>
+  <tr><td>Pins</td><td colspan="2">SCK1 = RC0 (RP33), SDO1 = RC11 (RP44), SDI1 = RD11 (RP60) — mikroBUS A</td></tr>
+</table>
+<pre data-file="spi1.c (MCC) — 125 kHz, Mode 1" data-lang="c"><code>SPI1BRG  = <span class="c-n">0x4FF</span>;     <span class="c-c">/* 1279 */</span>
+SPI1CON1 = <span class="c-n">0x25</span>;      <span class="c-c">/* MSTEN = host, MCLKEN = CLK Gen 9, ENHBUF, CKE = 0, CKP = 0 */</span>
+<span class="c-c">/* ON ยังเป็น 0: ต้องเรียก SPI1_Open(0) */</span></code></pre>
+<div class="box warn"><b>ระวัง</b><p><code>SPI1_Initialize()</code> ตั้ง register แต่ <b>ไม่เปิดโมดูล</b> ต้องเรียก <code>SPI1_Open(0)</code> หลัง <code>SYSTEM_Initialize()</code> ไม่อย่างนั้นจะไม่มี clock ออกที่ขา</p></div>
+
+<h3>ฟังก์ชันของ driver</h3>
+<table>
+  <tr><th>ฟังก์ชัน</th><th>หน้าที่</th></tr>
+  <tr><td class="m">SPI1_Open(index)</td><td>ตั้งค่าตาม config ชุดที่ index แล้วเปิดโมดูล</td></tr>
+  <tr><td class="m">SPI1_ByteExchange(b)</td><td>ส่ง 1 byte และคืนค่า byte ที่รับ</td></tr>
+  <tr><td class="m">SPI1_BufferWrite(buf, n)</td><td>ส่งทั้ง buffer (รอจนเสร็จ)</td></tr>
+  <tr><td class="m">SPI1_BufferRead(buf, n)</td><td>อ่าน n byte</td></tr>
+  <tr><td class="m">SPI1_BufferExchange(buf, n)</td><td>ส่งและแทนที่ด้วยข้อมูลที่รับ</td></tr>
+</table>
+<div class="box note"><b>หมายเหตุ</b><p>ฟังก์ชัน buffer ของ MCC รอจนส่งครบ (blocking) และใช้ตัวนับ 16-bit ภายใน ส่งได้ครั้งละไม่เกิน 65,535 byte ถ้าต้องส่งมากกว่านั้นให้แบ่งเป็นหลายครั้ง</p></div>
+
+<h2 id="tft"><span class="n">10.5</span>กรณีศึกษา: จอ TFT 2.4" ILI9341</h2>
+<p>โมดูล MSP2402 ใช้ controller ILI9341 ความละเอียด 240 × 320 จุด สี RGB565 (16 bit ต่อจุด) ต่อแบบ SPI 4 สาย + ขาควบคุม</p>
+<table>
+  <caption>ตาราง 10-2 การต่อสายจอกับบอร์ด (ตาม project TFT ของทีม)</caption>
+  <tr><th>ขาจอ</th><th>ขา dsPIC</th><th>ตั้งเป็น</th></tr>
+  <tr><td>SCK</td><td class="m">RC0 (RP33)</td><td>SCK1OUT</td></tr>
+  <tr><td>SDI (MOSI)</td><td class="m">RC11 (RP44)</td><td>SDO1</td></tr>
+  <tr><td>SDO (MISO)</td><td class="m">RD11 (RP60)</td><td>SDI1</td></tr>
+  <tr><td>CS</td><td class="m">RA11</td><td>GPIO output, Start High, ชื่อ <code>TFT_CS</code></td></tr>
+  <tr><td>DC (Data/Command)</td><td class="m">RB6</td><td>GPIO output, ชื่อ <code>TFT_DC</code></td></tr>
+  <tr><td>RESET</td><td class="m">RB7</td><td>GPIO output, Start High, ชื่อ <code>TFT_RESET</code></td></tr>
+  <tr><td>LED (backlight)</td><td class="m">RA5</td><td>GPIO output, ชื่อ <code>TFT_LED</code></td></tr>
+  <tr><td>VCC / GND</td><td>3.3 V / GND</td><td></td></tr>
+</table>
+
+<h3>ข้อกำหนดของ ILI9341 ที่ต้องทำตาม</h3>
+<ul>
+<li>SPI <b>Mode 0</b> · เขียนได้สูงสุด 10 MHz (ทีมใช้ 4 MHz เพราะต่อด้วยสายจัมเปอร์)</li>
+<li>Reset: ดึง RESET ต่ำอย่างน้อย 10 µs แล้วรอ 120 ms</li>
+<li>Sleep Out (<code>0x11</code>) แล้วรอ 120 ms ก่อน Display On (<code>0x29</code>)</li>
+<li>รูปแบบสี: <code>0x3A</code> = <code>0x55</code> (16 bit RGB565)</li>
+<li>ขา DC = 0 ขณะส่งคำสั่ง, = 1 ขณะส่งพารามิเตอร์หรือข้อมูลภาพ</li>
+</ul>
+
+<h3>ตั้ง SPI ใหม่ให้เป็น Mode 0, 4 MHz</h3>
+<p>ถ้าตั้ง MCC เป็นอีกค่าไว้แล้ว ให้เขียนทับใน driver จอหลัง <code>SYSTEM_Initialize()</code> และเขียน comment อธิบาย</p>
+<pre data-file="tft.c (บางส่วน)" data-lang="c"><code><span class="c-p">#define TFT_SPI_BUS_HZ  320000000UL</span>
+<span class="c-p">#define TFT_SPI_HZ        4000000UL</span>
+<span class="c-p">#define TFT_SPI_BRG     ((TFT_SPI_BUS_HZ / (2UL * TFT_SPI_HZ)) - 1UL)   /* = 39 */</span>
+<span class="c-p">#define TFT_SPI_CON1    0x0125UL   /* host, CLK Gen 9, ENHBUF, CKE = 1, CKP = 0 -&gt; Mode 0 */</span>
+<span class="c-p">#define TFT_SPI_WAIT    100000UL   /* loop timeout */</span>
+
+<span class="c-k">static</span> <span class="c-k">void</span> TftSpiOpen(<span class="c-k">void</span>)
+{
+    SPI1CON1bits.ON = <span class="c-n">0U</span>;          <span class="c-c">/* ปิดก่อนเปลี่ยนค่า */</span>
+    SPI1BRG  = TFT_SPI_BRG;
+    SPI1CON1 = TFT_SPI_CON1;
+    SPI1CON1bits.ON = <span class="c-n">1U</span>;
+}
+
+<span class="c-c">/* ส่ง 1 byte แล้วรอจนเลื่อนออกครบ (มี timeout ตามมาตรฐานทีม) */</span>
+<span class="c-k">static</span> <span class="c-k">bool</span> TftSpiWrite(<span class="c-k">uint8_t</span> data)
+{
+    <span class="c-k">uint32_t</span> n = TFT_SPI_WAIT;
+
+    <span class="c-k">while</span> (SPI1STATbits.SPITBF == <span class="c-n">1U</span>) { <span class="c-k">if</span> (--n == <span class="c-n">0UL</span>) { <span class="c-k">return</span> <span class="c-k">false</span>; } }
+    SPI1BUF = data;
+    n = TFT_SPI_WAIT;
+    <span class="c-k">while</span> (SPI1STATbits.SPIRBE == <span class="c-n">1U</span>) { <span class="c-k">if</span> (--n == <span class="c-n">0UL</span>) { <span class="c-k">return</span> <span class="c-k">false</span>; } }
+    (<span class="c-k">void</span>)SPI1BUF;                 <span class="c-c">/* ทิ้ง byte ที่รับ */</span>
+    <span class="c-k">return</span> <span class="c-k">true</span>;
+}
+
+<span class="c-k">static</span> <span class="c-k">void</span> TftWriteCmd(<span class="c-k">uint8_t</span> cmd, <span class="c-k">const</span> <span class="c-k">uint8_t</span> *params, <span class="c-k">uint8_t</span> count)
+{
+    <span class="c-k">uint8_t</span> i;
+
+    TFT_CS_SetLow();
+    TFT_DC_SetLow();               <span class="c-c">/* คำสั่ง */</span>
+    (<span class="c-k">void</span>)TftSpiWrite(cmd);
+    TFT_DC_SetHigh();              <span class="c-c">/* พารามิเตอร์ */</span>
+    <span class="c-k">for</span> (i = <span class="c-n">0U</span>; i &lt; count; i++)
+    {
+        (<span class="c-k">void</span>)TftSpiWrite(params[i]);
+    }
+    TFT_CS_SetHigh();
+}</code></pre>
+
+<h3>ทิศทางจอ (MADCTL, คำสั่ง 0x36)</h3>
+<table>
+  <tr><th>ค่า MADCTL</th><th>ทิศทาง</th><th>ขนาดที่ต้องใช้ในโค้ด</th></tr>
+  <tr><td class="m">0x48</td><td>แนวตั้ง (portrait), BGR</td><td class="m">240 × 320</td></tr>
+  <tr><td class="m">0x28</td><td>แนวนอน (landscape, MV = 1), BGR</td><td class="m">320 × 240</td></tr>
+</table>
+<div class="box std"><b>มาตรฐานทีม — จอ TFT</b><ul>
+<li>ขนาดจอในโค้ด (<code>TFT_WIDTH</code>, <code>TFT_HEIGHT</code>) ต้องตรงกับ bit MV ของ MADCTL ถ้าไม่ตรง ภาพจะเลื่อนและมีจุดสุ่มที่ขอบ</li>
+<li>สีแดงกับน้ำเงินสลับกัน ให้แก้ที่ bit BGR (<code>0x08</code>) ของ MADCTL ไม่ใช่สลับค่าคงที่ของสีในโค้ด</li>
+<li>วาดเต็มจอที่ 4 MHz ใช้เวลาหลายร้อยมิลลิวินาที (240 × 320 × 2 byte × 8 bit ÷ 4 MHz ≈ 307 ms) — วาดใน main loop เท่านั้น และวาดเฉพาะส่วนที่เปลี่ยน</li></ul></div>
+<div class="box warn"><b>ระวัง</b><p>RD11 (MISO) ใช้ร่วมกับหน่วยความจำ QSPI flash บนบอร์ด ถ้าต่อ MISO ของจอ ให้ขา CS ของ flash (RD4) อยู่ที่ High ตลอด</p></div>
+
+<h2 id="exercise"><span class="n">10.6</span>แบบฝึกหัด</h2>
+<ol>
+<li>คำนวณ SPI1BRG สำหรับ 8 MHz และความเร็วจริงที่ได้</li>
+<li>เวลาที่ใช้วาดสี่เหลี่ยม 100 × 50 จุดที่ 4 MHz และ 8 MHz</li>
+<li>แสดงค่า ADC ของ POT บนจอ TFT ทุก 200 ms โดยวาดทับเฉพาะตัวเลข</li>
+</ol>
+
+<div class="pager"><a href="ch09-pwm.html"><small>← ก่อนหน้า</small>บทที่ 9 PWM ความละเอียดสูง</a><a class="nx" href="ch11-i2c.html"><small>ถัดไป →</small>บทที่ 11 I2C</a></div>
+<div class="foot">คู่มือ dsPIC33AK128MC106 · ฉบับที่ 1 (ธันวาคม 2569) · อ้างอิง Data Sheet DS70005539C, XC-DSC v4.00.00, MCC Melody 5.7.1</div>
+</main></div>
+</body></html>

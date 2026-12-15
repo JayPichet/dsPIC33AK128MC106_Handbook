@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Interrupt — คู่มือ dsPIC33AK128MC106</title><link rel="stylesheet" href="assets/book.css"></head>
+<body>
+<div class="topbar"><div class="in"><a class="brand" href="index.html"><i>DSC</i>คู่มือ dsPIC33AK128MC106</a><span class="sp"></span><a class="nav" href="ch04-gpio.html">← ก่อนหน้า</a><a class="nav" href="ch06-timer.html">ถัดไป →</a></div></div>
+<div class="wrap"><nav class="toc"><h4>สารบัญ</h4><ol><li><a href="index.html">หน้าแรก · สารบัญ</a></li><li><a href="ch01-overview.html">1. รู้จัก dsPIC33AK128MC106</a></li><li><a href="ch02-tools.html">2. เครื่องมือ บอร์ด และ Project แรก</a></li><li><a href="ch03-clock.html">3. ระบบ Clock</a></li><li><a href="ch04-gpio.html">4. GPIO และ Peripheral Pin Select</a></li><li><a href="ch05-interrupt.html" class="cur">5. Interrupt</a><div class="sec"><a href="#concept">Interrupt คืออะไร</a><a href="#regs">Register ที่เกี่ยวข้อง</a><a href="#priority">ลำดับความสำคัญ</a><a href="#isr">ISR และ callback</a><a href="#shared">แลกข้อมูลระหว่าง ISR กับ main loop</a><a href="#traps">Trap: interrupt ของความผิดพลาด</a><a href="#exercise">แบบฝึกหัด</a></div></li><li><a href="ch06-timer.html">6. Timer1 และ SCCP</a></li><li><a href="ch07-uart.html">7. UART และ printf</a></li><li><a href="ch08-adc.html">8. ADC 12-bit 40 Msps</a></li><li><a href="ch09-pwm.html">9. PWM ความละเอียดสูง</a></li><li><a href="ch10-spi.html">10. SPI และจอ TFT ILI9341</a></li><li><a href="ch11-i2c.html">11. I2C</a></li><li><a href="ch12-safety.html">12. Safety, Reset และมาตรฐานการเขียนโค้ด</a></li><li><a href="appx-a-board.html">ก — แผนผังขาบอร์ด Curiosity</a></li><li><a href="appx-b-reference.html">ข — สูตร ค่า Register และคำศัพท์</a></li></ol></nav>
+<main class="page">
+<header class="chap-head"><span class="big">5</span><div class="chap-no">บทที่ 5</div><h1>Interrupt</h1><p class="lead">IFS/IEC/IPC, ลำดับความสำคัญ, ISR และ callback</p></header><div class="goals"><b>เมื่ออ่านบทนี้จบ คุณจะ</b><ul>
+<li>เข้าใจลำดับเหตุการณ์ตั้งแต่ peripheral ขอ interrupt จนถึง ISR ทำงาน</li>
+<li>ใช้ register IFS, IEC, IPC และตั้งลำดับความสำคัญได้</li>
+<li>เขียน ISR และ callback ที่สั้น ปลอดภัย และแลกข้อมูลกับ main loop ได้ถูกต้อง</li></ul></div>
+
+<h2 id="concept"><span class="n">5.1</span>Interrupt คืออะไร</h2>
+<p>Interrupt คือสัญญาณที่ทำให้ CPU หยุดงานปัจจุบันชั่วคราว ไปทำฟังก์ชันพิเศษที่เรียกว่า <b>ISR (Interrupt Service Routine)</b> แล้วกลับมาทำงานเดิมต่อ ทำให้ตอบสนองเหตุการณ์ได้ทันทีโดยไม่ต้องคอยวนตรวจ เช่น Timer ครบคาบ, UART ได้รับข้อมูล, ADC แปลงค่าเสร็จ</p>
+<figure>
+<svg viewBox="0 0 740 150" xmlns="http://www.w3.org/2000/svg" font-family="BookSans,sans-serif" font-size="12.5">
+  <defs><marker id="a5" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#626b7a"/></marker></defs>
+  <rect x="10" y="45" width="120" height="56" rx="6" fill="#edf3fd" stroke="#1f5fbf"/><text x="70" y="68" text-anchor="middle" font-weight="700">Peripheral</text><text x="70" y="88" text-anchor="middle">เกิดเหตุการณ์</text>
+  <rect x="160" y="45" width="120" height="56" rx="6" fill="#fff" stroke="#1f2430"/><text x="220" y="68" text-anchor="middle" font-weight="700">IFS = 1</text><text x="220" y="88" text-anchor="middle">flag ถูกตั้ง</text>
+  <rect x="310" y="45" width="130" height="56" rx="6" fill="#fff" stroke="#1f2430"/><text x="375" y="68" text-anchor="middle" font-weight="700">IEC = 1 ?</text><text x="375" y="88" text-anchor="middle">IPC &gt; IPL ของ CPU ?</text>
+  <rect x="470" y="45" width="120" height="56" rx="6" fill="#c8102e"/><text x="530" y="68" text-anchor="middle" fill="#fff" font-weight="700">ISR ทำงาน</text><text x="530" y="88" text-anchor="middle" fill="#fff">ล้าง IFS</text>
+  <rect x="620" y="45" width="110" height="56" rx="6" fill="#eaf6ef" stroke="#167a4a"/><text x="675" y="68" text-anchor="middle" font-weight="700">กลับไป</text><text x="675" y="88" text-anchor="middle">งานเดิม</text>
+  <path d="M130,73 L160,73" stroke="#626b7a" marker-end="url(#a5)"/><path d="M280,73 L310,73" stroke="#626b7a" marker-end="url(#a5)"/><path d="M440,73 L470,73" stroke="#626b7a" marker-end="url(#a5)"/><path d="M590,73 L620,73" stroke="#626b7a" marker-end="url(#a5)"/>
+  <text x="375" y="130" text-anchor="middle" fill="#626b7a">ต้องผ่านทั้งสองเงื่อนไข และเปิด interrupt รวมแล้ว (INTERRUPT_GlobalEnable)</text>
+</svg>
+<figcaption>รูป 5-1 เส้นทางของ interrupt หนึ่งครั้ง</figcaption>
+</figure>
+
+<h2 id="regs"><span class="n">5.2</span>Register ที่เกี่ยวข้อง</h2>
+<table>
+  <tr><th>Register</th><th>ชื่อเต็ม</th><th>หน้าที่</th></tr>
+  <tr><td class="m">IFSx</td><td>Interrupt Flag Status</td><td>flag ที่ peripheral ตั้งเมื่อเกิดเหตุการณ์ — ISR ต้องล้างเอง</td></tr>
+  <tr><td class="m">IECx</td><td>Interrupt Enable Control</td><td>1 = อนุญาตให้ interrupt นี้ทำงาน</td></tr>
+  <tr><td class="m">IPCx</td><td>Interrupt Priority Control</td><td>ลำดับความสำคัญ 1–7 (0 = ไม่ทำงาน)</td></tr>
+  <tr><td class="m">IVTBASE</td><td>IVT Base Address</td><td>ตำแหน่งตาราง vector (ค่าเริ่มต้น 0x800004)</td></tr>
+</table>
+<table>
+  <caption>ตาราง 5-1 ตำแหน่ง bit ของ interrupt ที่ใช้ในเล่มนี้</caption>
+  <tr><th>แหล่ง</th><th>ISR</th><th>Flag / Enable</th><th>Priority</th></tr>
+  <tr><td>Clock fail</td><td class="m">_CLKFInterrupt</td><td class="m">IFS0 / IEC0 . CLKFAIL</td><td class="m">IPC1bits.CLKFAILIP</td></tr>
+  <tr><td>Timer1</td><td class="m">_T1Interrupt</td><td class="m">IFS1 / IEC1 . T1</td><td class="m">IPC6bits.T1IP</td></tr>
+  <tr><td>SCCP1 timer</td><td class="m">_CCT1Interrupt</td><td class="m">IFS1 / IEC1 . CCT1</td><td class="m">IPC6bits.CCT1IP</td></tr>
+  <tr><td>I2C1</td><td class="m">_I2C1Interrupt</td><td class="m">IFS2 / IEC2 . I2C1</td><td class="m">IPC10bits.I2C1IP</td></tr>
+  <tr><td>ADC1 Channel 0–2</td><td class="m">_AD1CH0Interrupt …</td><td class="m">IFS4 / IEC4 . AD1CHn</td><td class="m">IPC18bits.AD1CHnIP</td></tr>
+</table>
+
+<h2 id="priority"><span class="n">5.3</span>ลำดับความสำคัญ</h2>
+<ul>
+<li>แต่ละแหล่งตั้งได้ 7 ระดับ (1 ต่ำสุด, 7 สูงสุด) — interrupt ระดับสูงกว่าขัดจังหวะ ISR ระดับต่ำกว่าได้ (nested)</li>
+<li>ถ้าระดับเท่ากันและเกิดพร้อมกัน ตัวที่มีเลข IRQ ต่ำกว่าได้ทำก่อน (natural order priority)</li>
+<li>CPU มีชุด register สำรอง 8 ชั้น ทำให้เข้าและออกจาก ISR ได้เร็ว</li>
+</ul>
+<div class="box std"><b>มาตรฐานทีม</b><p>MCC ตั้งทุก interrupt เป็นระดับ 1 ให้ปรับ <b>Clock Fail = 7</b> เสมอ งานที่ต้องตอบสนองเร็วกว่า (เช่น ADC ในลูปควบคุมกระแส) ให้ระดับสูงกว่างานทั่วไป และเขียนเหตุผลไว้ใน comment</p></div>
+
+<h2 id="isr"><span class="n">5.4</span>ISR และ callback</h2>
+<p>ใน XC-DSC ISR ประกาศด้วย attribute <code>interrupt</code> และใช้ชื่อตามตาราง vector</p>
+<pre data-file="tmr1.c (MCC)" data-lang="c"><code><span class="c-k">void</span> __attribute__ ( ( interrupt ) ) _T1Interrupt(<span class="c-k">void</span>)
+{
+    (*TMR1_TimeoutHandler)();         <span class="c-c">/* เรียก callback ที่เราลงทะเบียน */</span>
+    IFS1bits.T1IF = <span class="c-n">0</span>;                <span class="c-c">/* ล้าง flag */</span>
+}</code></pre>
+<p>driver ของ MCC เขียน ISR ไว้ให้แล้ว เราไม่แก้ ISR แต่ <b>ลงทะเบียน callback</b> ด้วย <code>XXX_CallbackRegister()</code> ผลคือ callback ของเราทำงานใน ISR</p>
+
+<h2 id="shared"><span class="n">5.5</span>แลกข้อมูลระหว่าง ISR กับ main loop</h2>
+<h3>1) ใช้ <code>volatile</code></h3>
+<p>ตัวแปรที่ ISR เขียนและ main loop อ่าน ต้องประกาศ <code>volatile</code> ไม่อย่างนั้น compiler อาจเก็บค่าไว้ใน register แล้ว main loop ไม่เห็นการเปลี่ยนแปลง</p>
+<h3>2) ระวังการอ่านค่าหลายขั้นตอน</h3>
+<p>ถ้าตัวแปรใหญ่กว่า 32-bit หรือเป็นโครงสร้างหลายฟิลด์ interrupt อาจเกิดระหว่างอ่าน ทำให้ได้ค่าครึ่งเก่าครึ่งใหม่ ให้ปิด interrupt ช่วงสั้น ๆ</p>
+<pre data-lang="c"><code><span class="c-k">typedef</span> <span class="c-k">struct</span> { <span class="c-k">uint16_t</span> raw; <span class="c-k">uint16_t</span> filtered; } adc_pair_t;
+<span class="c-k">static</span> <span class="c-k">volatile</span> adc_pair_t s_adc;               <span class="c-c">/* เขียนใน ISR */</span>
+
+adc_pair_t App_AdcGet(<span class="c-k">void</span>)                      <span class="c-c">/* เรียกใน main loop */</span>
+{
+    adc_pair_t copy;
+
+    INTERRUPT_GlobalDisable();
+    copy.raw      = s_adc.raw;
+    copy.filtered = s_adc.filtered;
+    INTERRUPT_GlobalEnable();
+    <span class="c-k">return</span> copy;
+}</code></pre>
+<h3>3) Flag pattern</h3>
+<p>ISR ตั้ง flag → main loop ตรวจ flag, ล้าง flag แล้วทำงาน เป็นรูปแบบที่ใช้ทั้งเล่ม เพราะทำให้ ISR สั้นและงานหนักไม่ขวาง interrupt อื่น</p>
+
+<div class="box std"><b>มาตรฐานทีม — กฎของ ISR และ callback</b><ul>
+<li>สั้นที่สุด: นับ, คัดลอกค่า, ตั้ง flag</li>
+<li>ห้าม <code>printf</code> (UART ส่ง 1 ตัวอักษรที่ 9600 baud ใช้เวลา ~1 ms), ห้าม delay, ห้ามรอ hardware</li>
+<li>ตัวแปรร่วมเป็น <code>static volatile</code></li>
+<li>ไม่เรียก <code>INTERRUPT_GlobalEnable()</code> ซ้ำ — <code>SYSTEM_Initialize()</code> เปิดให้แล้ว</li></ul></div>
+
+<h2 id="traps"><span class="n">5.6</span>Trap: interrupt ของความผิดพลาด</h2>
+<p>Trap คือ interrupt ที่เกิดจากความผิดพลาดร้ายแรง เช่น อ่าน address ที่ไม่มีอยู่ หารด้วยศูนย์ หรือ stack ล้น MCC สร้าง <code>traps.c</code> ที่บันทึกสาเหตุไว้ ถ้าโปรแกรมหยุดใน trap ให้ใช้ debugger ดูว่าเกิดที่คำสั่งใด (รายละเอียดในบทที่ 12)</p>
+
+<h2 id="exercise"><span class="n">5.7</span>แบบฝึกหัด</h2>
+<ol>
+<li>ถ้า Timer1 ตั้ง priority 1 และ ADC ตั้ง priority 3 แล้ว ADC เกิดขณะ ISR ของ Timer1 ทำงานอยู่ จะเกิดอะไรขึ้น</li>
+<li>หาจุดผิดในโค้ดนี้: <code>static bool done; void Cb(void){ done = true; printf("ok\r\n"); }</code></li>
+<li>ทำไม ISR ต้องล้าง IFS ก่อนออก ถ้าไม่ล้างจะเกิดอะไรขึ้น</li>
+</ol>
+
+<div class="pager"><a href="ch04-gpio.html"><small>← ก่อนหน้า</small>บทที่ 4 GPIO และ Peripheral Pin Select</a><a class="nx" href="ch06-timer.html"><small>ถัดไป →</small>บทที่ 6 Timer1 และ SCCP</a></div>
+<div class="foot">คู่มือ dsPIC33AK128MC106 · ฉบับที่ 1 (ธันวาคม 2569) · อ้างอิง Data Sheet DS70005539C, XC-DSC v4.00.00, MCC Melody 5.7.1</div>
+</main></div>
+</body></html>

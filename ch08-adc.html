@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADC 12-bit 40 Msps — คู่มือ dsPIC33AK128MC106</title><link rel="stylesheet" href="assets/book.css"></head>
+<body>
+<div class="topbar"><div class="in"><a class="brand" href="index.html"><i>DSC</i>คู่มือ dsPIC33AK128MC106</a><span class="sp"></span><a class="nav" href="ch07-uart.html">← ก่อนหน้า</a><a class="nav" href="ch09-pwm.html">ถัดไป →</a></div></div>
+<div class="wrap"><nav class="toc"><h4>สารบัญ</h4><ol><li><a href="index.html">หน้าแรก · สารบัญ</a></li><li><a href="ch01-overview.html">1. รู้จัก dsPIC33AK128MC106</a></li><li><a href="ch02-tools.html">2. เครื่องมือ บอร์ด และ Project แรก</a></li><li><a href="ch03-clock.html">3. ระบบ Clock</a></li><li><a href="ch04-gpio.html">4. GPIO และ Peripheral Pin Select</a></li><li><a href="ch05-interrupt.html">5. Interrupt</a></li><li><a href="ch06-timer.html">6. Timer1 และ SCCP</a></li><li><a href="ch07-uart.html">7. UART และ printf</a></li><li><a href="ch08-adc.html" class="cur">8. ADC 12-bit 40 Msps</a><div class="sec"><a href="#overview">ภาพรวม ADC</a><a href="#pins">ขา analog ของ ADC1</a><a href="#timing">Clock และเวลา sampling</a><a href="#mcc">ตั้งค่าใน MCC</a><a href="#code-int">อ่านค่าด้วย interrupt</a><a href="#code-poll">อ่านค่าแบบ polling</a><a href="#convert">แปลงค่าดิบเป็นแรงดัน</a><a href="#pwmtrig">Trigger จาก PWM</a><a href="#exercise">แบบฝึกหัด</a></div></li><li><a href="ch09-pwm.html">9. PWM ความละเอียดสูง</a></li><li><a href="ch10-spi.html">10. SPI และจอ TFT ILI9341</a></li><li><a href="ch11-i2c.html">11. I2C</a></li><li><a href="ch12-safety.html">12. Safety, Reset และมาตรฐานการเขียนโค้ด</a></li><li><a href="appx-a-board.html">ก — แผนผังขาบอร์ด Curiosity</a></li><li><a href="appx-b-reference.html">ข — สูตร ค่า Register และคำศัพท์</a></li></ol></nav>
+<main class="page">
+<header class="chap-head"><span class="big">8</span><div class="chap-no">บทที่ 8</div><h1>ADC 12-bit 40 Msps</h1><p class="lead">Channel, trigger, เวลา sampling, อ่านค่า POT</p></header><div class="goals"><b>เมื่ออ่านบทนี้จบ คุณจะ</b><ul>
+<li>เข้าใจโครงสร้าง ADC แบบ "channel" ของ dsPIC33AK</li>
+<li>เลือกขา analog, trigger และเวลา sampling ให้เหมาะกับแหล่งสัญญาณ</li>
+<li>อ่านค่า potentiometer บนบอร์ดทั้งแบบ interrupt และแบบ polling</li>
+<li>แปลงค่าดิบเป็นแรงดันได้ถูกต้อง</li></ul></div>
+
+<h2 id="overview"><span class="n">8.1</span>ภาพรวม ADC</h2>
+<ul>
+<li>ADC 12-bit จำนวน <b>2 ชุด</b> (ADC1, ADC2) แต่ละชุดแปลงได้สูงสุด <b>40 Msps</b></li>
+<li>ขา analog สูงสุด 22 ขา (รุ่น 64 ขา) และสัญญาณภายใน เช่น band gap และ diode วัดอุณหภูมิ</li>
+<li>แต่ละ ADC มี <b>channel ตั้งค่า 20 ชุด</b> — channel ไม่ใช่ขา แต่เป็น "ชุดการตั้งค่า" ที่เลือกได้ว่าจะวัดขาใด ใช้ trigger ใด sampling นานเท่าไร และเก็บผลใน register ของตัวเอง</li>
+<li>มีโหมด oversampling, integration, window และ digital comparator ในทุก channel</li>
+<li>ENOB ประมาณ 10.5 bit (Data Sheet ตาราง 37-40)</li>
+</ul>
+<div class="box note"><b>หมายเหตุ</b><p>คิดว่า channel คือ "งานวัด" หนึ่งงาน เช่น Channel0 = วัด POT ด้วย software trigger, Channel1 = วัดกระแสมอเตอร์ทุกรอบ PWM ทั้งสองงานใช้ ADC ตัวเดียวกันได้</p></div>
+
+<h2 id="pins"><span class="n">8.2</span>ขา analog ของ ADC1</h2>
+<table>
+  <caption>ตาราง 8-1 AD1ANx กับขา (ที่ใช้บ่อยบนบอร์ด Curiosity)</caption>
+  <tr><th>Input</th><th>ขา</th><th>บนบอร์ด</th></tr>
+  <tr><td class="m">AD1AN0</td><td class="m">RA2</td><td></td></tr>
+  <tr><td class="m">AD1AN1</td><td class="m">RA4</td><td></td></tr>
+  <tr><td class="m">AD1AN2</td><td class="m">RA6</td><td>ปุ่ม S3</td></tr>
+  <tr><td class="m">AD1AN3</td><td class="m">RA5</td><td>mikroBUS A INT</td></tr>
+  <tr><td class="m">AD1AN4</td><td class="m">RB1</td><td></td></tr>
+  <tr><td class="m">AD1AN5</td><td class="m">RB3</td><td>SDA1</td></tr>
+  <tr class="hl"><td class="m">AD1AN6</td><td class="m">RA7</td><td>Potentiometer</td></tr>
+  <tr><td class="m">AD1AN7</td><td class="m">RA1</td><td>PGC2 ของ debugger — ห้ามใช้</td></tr>
+  <tr><td class="m">AD1AN8</td><td class="m">RB6</td><td></td></tr>
+  <tr><td class="m">AD1AN9</td><td class="m">RA9</td><td></td></tr>
+  <tr><td class="m">AD1AN10</td><td class="m">RA11</td><td>mikroBUS A AN</td></tr>
+  <tr><td class="m">AD1AN11</td><td class="m">RB8</td><td>Xplained Pro</td></tr>
+</table>
+
+<h2 id="timing"><span class="n">8.3</span>Clock และเวลา sampling</h2>
+<p>ADC ใช้ CLK Gen 6 = 320 MHz แล้วหาร 4 ได้ clock ของ ADC (TAD) 80 MHz หรือ <b>12.5 ns</b> ต่อ TAD ก่อนแปลงค่า ADC ต้องชาร์จตัวเก็บประจุภายใน (sampling) ให้เต็มก่อน เวลานี้ตั้งด้วย <b>SAMC</b> ในแต่ละ channel</p>
+<table>
+  <caption>ตาราง 8-2 ค่า SAMC (Data Sheet หัวข้อ ADC, register ADnCHxCON)</caption>
+  <tr><th class="m">SAMC</th><th>เวลา sampling</th><th class="m">ที่ TAD 12.5 ns</th></tr>
+  <tr><td class="m">000</td><td>0.5 TAD</td><td class="m">6.25 ns</td></tr>
+  <tr><td class="m">001</td><td>2.5 TAD</td><td class="m">31.25 ns</td></tr>
+  <tr><td class="m">011</td><td>6.5 TAD</td><td class="m">81.25 ns</td></tr>
+  <tr><td class="m">101</td><td>10.5 TAD</td><td class="m">131.25 ns</td></tr>
+  <tr><td class="m">111</td><td>14.5 TAD</td><td class="m">181.25 ns</td></tr>
+</table>
+<div class="box warn"><b>ระวัง</b><p>MCC ตั้งค่าเริ่มต้นเป็น 0.5 TAD ซึ่งสั้นมาก ใช้ได้เฉพาะสัญญาณที่มาจาก op-amp ที่มีอิมพีแดนซ์ต่ำ ถ้าแหล่งสัญญาณมีความต้านทานสูง เช่น potentiometer 10 kΩ หรือวงจรแบ่งแรงดัน ค่าที่อ่านได้จะต่ำกว่าจริงและแกว่ง ให้เพิ่ม SAMC หรือใส่ตัวเก็บประจุ (เช่น 10–100 nF) ที่ขา analog</p></div>
+
+<h2 id="mcc"><span class="n">8.4</span>ตั้งค่าใน MCC</h2>
+<table>
+  <tr><th>ช่อง</th><th>ค่า (ตัวอย่างอ่าน POT)</th></tr>
+  <tr><td>ADC</td><td>ADC1, clock = CLK Gen 6</td></tr>
+  <tr><td>Channel0 · Positive input</td><td>AD1AN6 (RA7)</td></tr>
+  <tr><td>Trigger Source 1</td><td>Software trigger (ADnSWTRG)</td></tr>
+  <tr><td>Sampling time</td><td>6.5 TAD ขึ้นไป</td></tr>
+  <tr><td>Mode</td><td>Single conversion, integer, single-ended</td></tr>
+  <tr><td>Interrupt</td><td>Enable</td></tr>
+</table>
+<pre data-file="adc1.c — ADC1_Initialize() (บางส่วน)" data-lang="c"><code>AD1CON    = (<span class="c-k">uint32_t</span>)<span class="c-n">0x28000UL</span> &amp; ~_AD1CON_ON_MASK;  <span class="c-c">/* ตั้งค่าก่อน, ยังไม่เปิด */</span>
+AD1CH0CON = <span class="c-n">0x3001UL</span>;   <span class="c-c">/* PINSEL = AD1AN6, SAMC = 0.5 TAD, TRG1SRC = software */</span>
+<span class="c-c">/* ... */</span>
+AD1CONbits.ON = <span class="c-n">1</span>;      <span class="c-c">/* เปิด ADC แล้วรอ ADRDY */</span></code></pre>
+<p>ถ้าต้องการเปลี่ยน SAMC เป็น 6.5 TAD ค่าที่ได้คือ <code>AD1CH0CON = 0x3061</code> (เพิ่ม 3 &lt;&lt; 5) — ทางที่ถูกคือเปลี่ยนใน MCC แล้ว Generate ใหม่</p>
+
+<h2 id="code-int"><span class="n">8.5</span>อ่านค่าด้วย interrupt</h2>
+<p>สั่งแปลงด้วย software trigger จาก main loop แล้วรับผลใน callback ของ ADC</p>
+<pre data-file="main.c" data-lang="c"><code><span class="c-p">#include "mcc_generated_files/adc/adc1.h"</span>
+
+<span class="c-p">#define ADC_PERIOD_MS  100U</span>
+<span class="c-k">static</span> <span class="c-k">volatile</span> <span class="c-k">uint16_t</span> s_pot_raw = <span class="c-n">0U</span>;
+<span class="c-k">static</span> <span class="c-k">volatile</span> <span class="c-k">bool</span>     s_pot_new = <span class="c-k">false</span>;
+
+<span class="c-k">static</span> <span class="c-k">void</span> Adc_Done(<span class="c-k">const</span> <span class="c-k">enum</span> ADC1_CHANNEL channel, <span class="c-k">uint16_t</span> adcVal)   <span class="c-c">/* ISR */</span>
+{
+    <span class="c-k">if</span> (channel == ADC1_Channel0)
+    {
+        s_pot_raw = adcVal;
+        s_pot_new = <span class="c-k">true</span>;
+    }
+}
+
+<span class="c-k">int</span> main(<span class="c-k">void</span>)
+{
+    SYSTEM_Initialize();
+    TMR1_TimeoutCallbackRegister(Tmr1_1mS_Tick);      <span class="c-c">/* ตั้ง s_due_adc ทุก 100 ms */</span>
+    ADC1_ChannelCallbackRegister(Adc_Done);
+
+    <span class="c-k">while</span> (<span class="c-n">1</span>)
+    {
+        <span class="c-k">if</span> (s_due_adc)
+        {
+            s_due_adc = <span class="c-k">false</span>;
+            ADC1_ChannelSoftwareTriggerEnable(ADC1_Channel0);   <span class="c-c">/* สั่งแปลง 1 ครั้ง */</span>
+        }
+        <span class="c-k">if</span> (s_pot_new)
+        {
+            s_pot_new = <span class="c-k">false</span>;
+            Pot_Update(s_pot_raw);
+        }
+    }
+}</code></pre>
+
+<h2 id="code-poll"><span class="n">8.6</span>อ่านค่าแบบ polling</h2>
+<p>ถ้าปิด interrupt ของ channel ให้รอผลด้วย <code>ADC1_IsConversionComplete()</code> แต่ต้องมี timeout เสมอ</p>
+<pre data-lang="c"><code><span class="c-p">#define ADC_WAIT_LOOPS  10000UL</span>
+
+<span class="c-k">bool</span> Adc_ReadPot(<span class="c-k">uint16_t</span> *value)
+{
+    <span class="c-k">uint32_t</span> n = ADC_WAIT_LOOPS;
+
+    ADC1_ChannelSoftwareTriggerEnable(ADC1_Channel0);
+    <span class="c-k">while</span> (!ADC1_IsConversionComplete(ADC1_Channel0))
+    {
+        <span class="c-k">if</span> (--n == <span class="c-n">0UL</span>)
+        {
+            <span class="c-k">return</span> <span class="c-k">false</span>;                         <span class="c-c">/* ไม่สำเร็จ: แจ้งผู้เรียก */</span>
+        }
+    }
+    *value = (<span class="c-k">uint16_t</span>)ADC1_ConversionResultGet(ADC1_Channel0);
+    <span class="c-k">return</span> <span class="c-k">true</span>;
+}</code></pre>
+<div class="box warn"><b>ระวัง</b><p>Project ADC รุ่นแรกของทีมสั่ง trigger แล้วอ่านผลทันทีโดยไม่รอ ค่าที่ได้จึงเป็นผลของรอบก่อนหน้า ทุกครั้งที่อ่านให้รอ <code>IsConversionComplete</code> หรือใช้ callback</p></div>
+
+<h2 id="convert"><span class="n">8.7</span>แปลงค่าดิบเป็นแรงดัน</h2>
+<div class="formula"><span class="lbl">สูตร 8-1 (12-bit, อ้างอิง AVDD)</span>
+V = raw × V<sub>REF</sub> / 4095 &nbsp;&nbsp; เช่น raw = 2048, V<sub>REF</sub> = 3.3 V → V ≈ 1.650 V<br>
+ใช้จำนวนเต็ม: mV = raw × 3300 / 4095</div>
+<pre data-lang="c"><code><span class="c-p">#define ADC_FULL_SCALE   4095UL</span>
+<span class="c-p">#define ADC_VREF_MV      3300UL</span>
+
+<span class="c-k">uint32_t</span> Adc_ToMillivolt(<span class="c-k">uint16_t</span> raw)
+{
+    <span class="c-k">return</span> ((<span class="c-k">uint32_t</span>)raw * ADC_VREF_MV) / ADC_FULL_SCALE;
+}</code></pre>
+
+<h2 id="pwmtrig"><span class="n">8.8</span>Trigger จาก PWM</h2>
+<p>ในงานมอเตอร์และ power ไม่ใช้ software trigger แต่ให้ PWM สั่ง ADC ตรงจังหวะที่กำหนดในแต่ละรอบ (ADC trigger ของ PWM generator) MCC มีฟังก์ชัน <code>ADC1_PWMTriggerSourceSet()</code> สำหรับเลือกแหล่ง trigger รายละเอียดในบทที่ 9</p>
+
+<h2 id="exercise"><span class="n">8.9</span>แบบฝึกหัด</h2>
+<ol>
+<li>อ่าน POT ทุก 50 ms แล้วแสดงเป็นแถบ LED0–LED7 (0 V = ดับหมด, 3.3 V = ติดหมด)</li>
+<li>ทำ moving average 8 ค่าใน main loop แล้วเปรียบเทียบความนิ่งกับค่าดิบ</li>
+<li>คำนวณเวลา sampling ที่ SAMC = 101 และอธิบายว่าทำไมแหล่งสัญญาณความต้านทานสูงต้องใช้เวลานานกว่า</li>
+</ol>
+
+<div class="pager"><a href="ch07-uart.html"><small>← ก่อนหน้า</small>บทที่ 7 UART และ printf</a><a class="nx" href="ch09-pwm.html"><small>ถัดไป →</small>บทที่ 9 PWM ความละเอียดสูง</a></div>
+<div class="foot">คู่มือ dsPIC33AK128MC106 · ฉบับที่ 1 (ธันวาคม 2569) · อ้างอิง Data Sheet DS70005539C, XC-DSC v4.00.00, MCC Melody 5.7.1</div>
+</main></div>
+</body></html>

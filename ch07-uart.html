@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>UART และ printf — คู่มือ dsPIC33AK128MC106</title><link rel="stylesheet" href="assets/book.css"></head>
+<body>
+<div class="topbar"><div class="in"><a class="brand" href="index.html"><i>DSC</i>คู่มือ dsPIC33AK128MC106</a><span class="sp"></span><a class="nav" href="ch06-timer.html">← ก่อนหน้า</a><a class="nav" href="ch08-adc.html">ถัดไป →</a></div></div>
+<div class="wrap"><nav class="toc"><h4>สารบัญ</h4><ol><li><a href="index.html">หน้าแรก · สารบัญ</a></li><li><a href="ch01-overview.html">1. รู้จัก dsPIC33AK128MC106</a></li><li><a href="ch02-tools.html">2. เครื่องมือ บอร์ด และ Project แรก</a></li><li><a href="ch03-clock.html">3. ระบบ Clock</a></li><li><a href="ch04-gpio.html">4. GPIO และ Peripheral Pin Select</a></li><li><a href="ch05-interrupt.html">5. Interrupt</a></li><li><a href="ch06-timer.html">6. Timer1 และ SCCP</a></li><li><a href="ch07-uart.html" class="cur">7. UART และ printf</a><div class="sec"><a href="#basics">พื้นฐาน UART</a><a href="#brg">คำนวณ baud rate</a><a href="#mcc">ตั้งค่าใน MCC</a><a href="#printf">printf</a><a href="#rx">รับข้อมูล</a><a href="#terminal">ทดสอบกับ PC</a><a href="#exercise">แบบฝึกหัด</a></div></li><li><a href="ch08-adc.html">8. ADC 12-bit 40 Msps</a></li><li><a href="ch09-pwm.html">9. PWM ความละเอียดสูง</a></li><li><a href="ch10-spi.html">10. SPI และจอ TFT ILI9341</a></li><li><a href="ch11-i2c.html">11. I2C</a></li><li><a href="ch12-safety.html">12. Safety, Reset และมาตรฐานการเขียนโค้ด</a></li><li><a href="appx-a-board.html">ก — แผนผังขาบอร์ด Curiosity</a></li><li><a href="appx-b-reference.html">ข — สูตร ค่า Register และคำศัพท์</a></li></ol></nav>
+<main class="page">
+<header class="chap-head"><span class="big">7</span><div class="chap-no">บทที่ 7</div><h1>UART และ printf</h1><p class="lead">Baud rate, PPS, printf, รับข้อมูล</p></header><div class="goals"><b>เมื่ออ่านบทนี้จบ คุณจะ</b><ul>
+<li>เข้าใจรูปแบบสัญญาณ UART และคำนวณค่า BRG ได้</li>
+<li>ตั้ง UART1 ให้ส่งข้อความไปยัง PC ผ่าน USB บนบอร์ด</li>
+<li>ใช้ <code>printf</code> อย่างถูกที่และถูกรูปแบบ</li>
+<li>รับข้อมูลจาก PC โดยไม่ทำให้โปรแกรมค้าง</li></ul></div>
+
+<h2 id="basics"><span class="n">7.1</span>พื้นฐาน UART</h2>
+<p>UART ส่งข้อมูลทีละ bit บนสายเส้นเดียว (TX) และรับบนอีกเส้น (RX) ไม่มีสาย clock ทั้งสองฝั่งจึงต้องตั้ง <b>baud rate</b> (จำนวน bit ต่อวินาที) ให้ตรงกัน รูปแบบที่ใช้ทั่วไปคือ <b>8N1</b>: start bit 1 + data 8 bit + ไม่มี parity + stop bit 1 = 10 bit ต่อตัวอักษร</p>
+<div class="formula"><span class="lbl">สูตร 7-1 เวลาส่ง 1 ตัวอักษร (8N1)</span>
+t = 10 / baud &nbsp;→&nbsp; 9600 baud ≈ 1.04 ms · 115200 baud ≈ 87 µs</div>
+<p>dsPIC33AK128MC106 มี UART 3 ชุด แต่ละชุดมี FIFO รับและส่ง 8 ตัวอักษร รองรับ LIN 2.2, DMX, IrDA และ Smart Card ด้วย</p>
+
+<h2 id="brg"><span class="n">7.2</span>คำนวณ baud rate</h2>
+<p>MCC ใช้โหมด fractional baud rate (CLKMOD = 1) ซึ่งสูตรง่ายและคลาดเคลื่อนน้อย</p>
+<div class="formula"><span class="lbl">สูตร 7-2 UxBRG ในโหมด fractional</span>
+UxBRG = F<sub>clk</sub> / baud<br>
+CLK Gen 8 = 320 MHz: 9600 → 33,333 · 115200 → 2,778 (ได้จริง 115,191 baud คลาด −0.008 %)<br>
+clock 100 MHz: 9600 → 10,417</div>
+
+<h2 id="mcc"><span class="n">7.3</span>ตั้งค่าใน MCC</h2>
+<table>
+  <tr><th>ช่อง</th><th>ค่า</th></tr>
+  <tr><td>UART PLIB</td><td>UART1</td></tr>
+  <tr><td>Clock Source</td><td>Clock Generator 8 (320 MHz)</td></tr>
+  <tr><td>Requested Baudrate</td><td>9600 (หรือ 115200)</td></tr>
+  <tr><td>Data Size / Parity / Stop</td><td>8 / None / 1</td></tr>
+  <tr><td>Redirect Printf to UART</td><td>Enable</td></tr>
+  <tr><td>Pin (PPS)</td><td>U1TX = RD1, U1RX = RD3 (ช่อง USB MCP2221A)</td></tr>
+</table>
+<pre data-file="uart1.c — UART1_Initialize() (บางส่วน)" data-lang="c"><code>U1CON = <span class="c-n">0xA000000UL</span>;     <span class="c-c">/* 8-bit async, 1 stop, CLKSEL = CLK Gen 8, CLKMOD = fractional */</span>
+U1BRG = <span class="c-n">0x8235UL</span>;        <span class="c-c">/* BaudRate 9600.10; Frequency 320000000 Hz; BRG 33333 */</span>
+U1CONbits.ON   = <span class="c-n">1</span>;
+U1CONbits.TXEN = <span class="c-n">1</span>;
+U1CONbits.RXEN = <span class="c-n">1</span>;</code></pre>
+<div class="box note"><b>หมายเหตุ</b><p>บอร์ด Curiosity มี USB-UART สองช่อง: <b>MCP2221A</b> (RD1/RD3) และ <b>PKOB4</b> (TX RD9 / RX RD10) เลือกช่องใดก็ได้ แต่ขาต้องตรงกับช่องที่เปิด terminal บน PC</p></div>
+
+<h2 id="printf"><span class="n">7.4</span>printf</h2>
+<p>เมื่อเปิด <i>Redirect Printf to UART</i> MCC สร้างฟังก์ชัน <code>write()</code> ที่ส่งทุกตัวอักษรออก UART1 ทำให้ใช้ <code>printf</code> ได้ แต่ <code>write()</code> นี้ <b>รอจนส่งครบ</b> (blocking)</p>
+<pre data-lang="c"><code><span class="c-p">#include &lt;stdio.h&gt;</span>
+<span class="c-p">#include &lt;inttypes.h&gt;</span>
+
+<span class="c-k">static</span> <span class="c-k">void</span> Report_Task(<span class="c-k">void</span>)                 <span class="c-c">/* เรียกจาก main loop เท่านั้น */</span>
+{
+    <span class="c-k">uint16_t</span> adc   = App_AdcGet();
+    <span class="c-k">uint32_t</span> ticks = g_tick_ms;
+    <span class="c-k">float</span>    duty  = <span class="c-n">37.5f</span>;
+
+    printf(<span class="c-s">"tick %"</span> PRIu32 <span class="c-s">" ms\r\n"</span>, ticks);
+    printf(<span class="c-s">"ADC  %"</span> PRIu16 <span class="c-s">"\r\n"</span>, adc);
+    printf(<span class="c-s">"Duty %.2f %%\r\n"</span>, (<span class="c-k">double</span>)duty);
+}</code></pre>
+<div class="box std"><b>มาตรฐานทีม — printf</b><ul>
+<li>ใช้ใน main loop เท่านั้น ห้ามใช้ใน callback/ISR — ข้อความ 30 ตัวอักษรที่ 9600 baud ใช้เวลา ~31 ms</li>
+<li>ใช้ <code>PRIu16</code>, <code>PRIu32</code> จาก <code>&lt;inttypes.h&gt;</code> ให้ตรงกับชนิดตัวแปร (<code>%d</code> กับ <code>uint32_t</code> ผิด)</li>
+<li>พิมพ์เครื่องหมาย % ด้วย <code>%%</code> และขึ้นบรรทัดด้วย <code>"\r\n"</code></li></ul></div>
+
+<h2 id="rx"><span class="n">7.5</span>รับข้อมูล</h2>
+<p>ตรวจด้วย <code>UART1_IsRxReady()</code> ก่อนอ่าน <code>UART1_Read()</code> จะไม่ค้างรอ ตัวอย่างนี้รับคำสั่งทีละบรรทัด</p>
+<pre data-lang="c"><code><span class="c-p">#define CMD_MAX_LEN  32U</span>
+
+<span class="c-k">static</span> <span class="c-k">char</span>     s_cmd[CMD_MAX_LEN];
+<span class="c-k">static</span> <span class="c-k">uint32_t</span> s_len = <span class="c-n">0U</span>;
+
+<span class="c-k">static</span> <span class="c-k">void</span> Uart_Rx_Task(<span class="c-k">void</span>)                <span class="c-c">/* main loop */</span>
+{
+    <span class="c-k">while</span> (UART1_IsRxReady())
+    {
+        <span class="c-k">char</span> c = (<span class="c-k">char</span>)UART1_Read();
+
+        <span class="c-k">if</span> ((c == '\r') || (c == '\n'))
+        {
+            <span class="c-k">if</span> (s_len &gt; <span class="c-n">0U</span>)
+            {
+                s_cmd[s_len] = '\<span class="c-n">0</span>';
+                Command_Execute(s_cmd);       <span class="c-c">/* เช่น "LED ON" */</span>
+                s_len = <span class="c-n">0U</span>;
+            }
+        }
+        <span class="c-k">else</span> <span class="c-k">if</span> (s_len &lt; (CMD_MAX_LEN - <span class="c-n">1U</span>))
+        {
+            s_cmd[s_len++] = c;
+        }
+        <span class="c-k">else</span>
+        {
+            s_len = <span class="c-n">0U</span>;                       <span class="c-c">/* ยาวเกิน: ทิ้งทั้งบรรทัด */</span>
+        }
+    }
+}</code></pre>
+<p>ตรวจข้อผิดพลาด (framing, overrun, parity) ได้ด้วย <code>UART1_ErrorGet()</code></p>
+
+<h2 id="terminal"><span class="n">7.6</span>ทดสอบกับ PC</h2>
+<ol class="steps">
+<li>เสียบ USB ช่องของ MCP2221A (หรือช่อง PKOB4 ถ้าใช้ RD9/RD10)</li>
+<li>เปิดโปรแกรม terminal เช่น Tera Term, PuTTY หรือ Serial Monitor ใน VS Code</li>
+<li>เลือก COM port ของบอร์ด ตั้ง 9600, 8, None, 1, ไม่มี flow control</li>
+<li>Program บอร์ด แล้วดูข้อความ</li>
+</ol>
+<div class="box warn"><b>ระวัง</b><p>RD1/RD3 เป็นขา PWM2L/PWM1L ด้วย ถ้าใช้ UART บนขานี้ PWM generator 1 และ 2 จะใช้ขา L ไม่ได้ และถ้าเห็นตัวอักษรเพี้ยน ให้ตรวจ baud rate และ clock ที่เลือกให้ UART ก่อน</p></div>
+
+<h2 id="exercise"><span class="n">7.7</span>แบบฝึกหัด</h2>
+<ol>
+<li>คำนวณ U1BRG สำหรับ 57600 baud ที่ 320 MHz และเปอร์เซ็นต์ความคลาดเคลื่อน</li>
+<li>ถ้าพิมพ์ข้อความ 40 ตัวอักษรทุก 10 ms ที่ 9600 baud จะเกิดอะไรขึ้น ควรแก้อย่างไร</li>
+<li>เพิ่มคำสั่ง <code>LED ON</code> / <code>LED OFF</code> / <code>ADC?</code> ให้โปรแกรมในหัวข้อ 7.5</li>
+</ol>
+
+<div class="pager"><a href="ch06-timer.html"><small>← ก่อนหน้า</small>บทที่ 6 Timer1 และ SCCP</a><a class="nx" href="ch08-adc.html"><small>ถัดไป →</small>บทที่ 8 ADC 12-bit 40 Msps</a></div>
+<div class="foot">คู่มือ dsPIC33AK128MC106 · ฉบับที่ 1 (ธันวาคม 2569) · อ้างอิง Data Sheet DS70005539C, XC-DSC v4.00.00, MCC Melody 5.7.1</div>
+</main></div>
+</body></html>

@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Safety, Reset และมาตรฐานการเขียนโค้ด — คู่มือ dsPIC33AK128MC106</title><link rel="stylesheet" href="assets/book.css"></head>
+<body>
+<div class="topbar"><div class="in"><a class="brand" href="index.html"><i>DSC</i>คู่มือ dsPIC33AK128MC106</a><span class="sp"></span><a class="nav" href="ch11-i2c.html">← ก่อนหน้า</a><a class="nav" href="appx-a-board.html">ถัดไป →</a></div></div>
+<div class="wrap"><nav class="toc"><h4>สารบัญ</h4><ol><li><a href="index.html">หน้าแรก · สารบัญ</a></li><li><a href="ch01-overview.html">1. รู้จัก dsPIC33AK128MC106</a></li><li><a href="ch02-tools.html">2. เครื่องมือ บอร์ด และ Project แรก</a></li><li><a href="ch03-clock.html">3. ระบบ Clock</a></li><li><a href="ch04-gpio.html">4. GPIO และ Peripheral Pin Select</a></li><li><a href="ch05-interrupt.html">5. Interrupt</a></li><li><a href="ch06-timer.html">6. Timer1 และ SCCP</a></li><li><a href="ch07-uart.html">7. UART และ printf</a></li><li><a href="ch08-adc.html">8. ADC 12-bit 40 Msps</a></li><li><a href="ch09-pwm.html">9. PWM ความละเอียดสูง</a></li><li><a href="ch10-spi.html">10. SPI และจอ TFT ILI9341</a></li><li><a href="ch11-i2c.html">11. I2C</a></li><li><a href="ch12-safety.html" class="cur">12. Safety, Reset และมาตรฐานการเขียนโค้ด</a><div class="sec"><a href="#why">ทำไมต้องคิดเรื่อง safety</a><a href="#wdt">Watchdog Timer</a><a href="#reset">หาสาเหตุของการ reset</a><a href="#dmt">Deadman Timer</a><a href="#traps">Trap</a><a href="#standards">มาตรฐานการเขียนโค้ดของทีม (สรุป)</a><a href="#checklist">Checklist ก่อนส่งงาน</a><a href="#exercise">แบบฝึกหัด</a></div></li><li><a href="appx-a-board.html">ก — แผนผังขาบอร์ด Curiosity</a></li><li><a href="appx-b-reference.html">ข — สูตร ค่า Register และคำศัพท์</a></li></ol></nav>
+<main class="page">
+<header class="chap-head"><span class="big">12</span><div class="chap-no">บทที่ 12</div><h1>Safety, Reset และมาตรฐานการเขียนโค้ด</h1><p class="lead">WDT, DMT, FSCM, Trap, กฎของทีม</p></header><div class="goals"><b>เมื่ออ่านบทนี้จบ คุณจะ</b><ul>
+<li>รู้จักกลไกความปลอดภัยในชิป: WDT, DMT, FSCM, ECC, CRC, Trap</li>
+<li>หาสาเหตุของการ reset และ trap ได้</li>
+<li>เขียนโปรแกรมตามมาตรฐานของทีมเพื่อให้ระบบทำงานได้เสถียร</li></ul></div>
+
+<h2 id="why"><span class="n">12.1</span>ทำไมต้องคิดเรื่อง safety</h2>
+<p>ระบบควบคุมกำลังและมอเตอร์ที่ค้างหรือทำงานผิดอาจทำให้อุปกรณ์เสียหายหรือเป็นอันตราย dsPIC33AK มีวงจรตรวจสอบหลายชั้นในชิป และรองรับแนวทางมาตรฐาน ISO 26262, IEC 61508 และ IEC 60730 แต่จะได้ผลก็ต่อเมื่อโปรแกรมเปิดใช้และตอบสนองอย่างถูกต้อง</p>
+<table>
+  <tr><th>กลไก</th><th>ตรวจอะไร</th><th>เมื่อเกิดเหตุ</th></tr>
+  <tr><td>Watchdog Timer (WDT)</td><td>โปรแกรมค้าง ไม่ "เคลียร์" ภายในเวลาที่กำหนด</td><td>reset ชิป</td></tr>
+  <tr><td>Deadman Timer (DMT)</td><td>จำนวนคำสั่งที่ทำระหว่างการเคลียร์ ผิดจากที่คาด</td><td>trap / reset</td></tr>
+  <tr><td>Fail-Safe Clock Monitor (FSCM)</td><td>clock หยุด</td><td>สลับไป BFRC + interrupt (บทที่ 3)</td></tr>
+  <tr><td>Flash / RAM ECC</td><td>bit ในหน่วยความจำเพี้ยน</td><td>แก้ 1 bit อัตโนมัติ, แจ้งเมื่อแก้ไม่ได้</td></tr>
+  <tr><td>RAM MBIST</td><td>RAM เสีย (ทดสอบหลัง reset)</td><td>บันทึกผลให้โปรแกรมอ่าน</td></tr>
+  <tr><td>CRC 32-bit</td><td>ข้อมูลหรือโปรแกรมใน Flash ถูกเปลี่ยน</td><td>โปรแกรมตัดสินใจเอง</td></tr>
+  <tr><td>Brown-out Reset</td><td>ไฟเลี้ยงต่ำกว่า ~2.94 V</td><td>reset ชิป</td></tr>
+  <tr><td>Trap</td><td>address ผิด, stack ผิด, คำสั่งผิด, math error</td><td>เข้า trap handler</td></tr>
+</table>
+
+<h2 id="wdt"><span class="n">12.2</span>Watchdog Timer</h2>
+<p>WDT นับเวลาจาก BFRC (ไม่ขึ้นกับ PLL) ถ้าโปรแกรมไม่เคลียร์ก่อนครบเวลา ชิปจะ reset ในโหมด window ต้องเคลียร์ <b>ภายในหน้าต่างเวลาที่กำหนด</b> เท่านั้น เคลียร์เร็วเกินก็ reset เช่นกัน ซึ่งช่วยจับโปรแกรมที่วนเร็วผิดปกติ</p>
+<table>
+  <caption>ตาราง 12-1 Configuration bit ของ WDT (ค่าที่ MCC ใช้)</caption>
+  <tr><th>Bit</th><th>ค่า</th><th>ความหมาย</th></tr>
+  <tr><td class="m">FWDT_WDTEN</td><td class="m">SW</td><td>เปิด/ปิดด้วยซอฟต์แวร์ (<code>WDTCONbits.ON</code>)</td></tr>
+  <tr><td class="m">FWDT_RCLKSEL</td><td class="m">BFRC</td><td>ใช้ BFRC เป็น clock (มาตรฐานทีม)</td></tr>
+  <tr><td class="m">FWDT_RWDTPS</td><td>postscaler</td><td>กำหนดคาบเวลา</td></tr>
+  <tr><td class="m">FWDT_WINDIS / WDTWIN</td><td class="m">ON / WIN25</td><td>ปิดโหมด window / ขนาด window</td></tr>
+  <tr><td class="m">FWDT_WDTRSTEN</td><td class="m">ON</td><td>ครบเวลาแล้ว reset</td></tr>
+</table>
+<pre data-lang="c"><code><span class="c-p">#include "mcc_generated_files/system/watchdog.h"</span>
+
+<span class="c-k">int</span> main(<span class="c-k">void</span>)
+{
+    SYSTEM_Initialize();
+    WATCHDOG_TimerSoftwareEnable();          <span class="c-c">/* WDTCONbits.ON = 1 */</span>
+
+    <span class="c-k">while</span> (<span class="c-n">1</span>)
+    {
+        App_Tasks();                          <span class="c-c">/* งานทั้งหมดต้องเสร็จก่อน WDT ครบ */</span>
+        WATCHDOG_TimerClear();                <span class="c-c">/* ClrWdt() — เคลียร์ที่จุดเดียวใน main loop */</span>
+    }
+}</code></pre>
+<div class="box tip"><b>เคล็ดลับ</b><p>เคลียร์ WDT ที่ <b>จุดเดียว</b> ใน main loop ห้ามเคลียร์ใน ISR ของ timer เพราะ interrupt ยังทำงานได้แม้ main loop ค้าง WDT จะไม่จับปัญหา</p></div>
+
+<h2 id="reset"><span class="n">12.3</span>หาสาเหตุของการ reset</h2>
+<p>เมื่อชิป reset ให้อ่านสาเหตุก่อนทำอย่างอื่น แล้วบันทึกหรือส่งออกทาง UART ช่วยแก้ปัญหาในภาคสนามได้มาก</p>
+<pre data-lang="c"><code><span class="c-p">#include "mcc_generated_files/system/reset.h"</span>
+
+<span class="c-k">static</span> <span class="c-k">uint32_t</span> s_reset_cause;
+
+<span class="c-k">int</span> main(<span class="c-k">void</span>)
+{
+    s_reset_cause = RESET_CauseGet();        <span class="c-c">/* อ่านก่อนล้าง */</span>
+    RESET_CauseClearAll();
+    SYSTEM_Initialize();
+    printf(<span class="c-s">"reset cause 0x%08"</span> PRIX32 <span class="c-s">"\r\n"</span>, s_reset_cause);
+    <span class="c-c">/* ... */</span>
+}</code></pre>
+
+<h2 id="dmt"><span class="n">12.4</span>Deadman Timer</h2>
+<p>DMT นับจำนวนคำสั่งที่ CPU ทำ ถ้าโปรแกรมไม่เคลียร์ (ด้วย <code>DMT_PreClear()</code> ตามด้วย <code>DMT_Clear()</code>) ภายในช่วงที่กำหนด หรือเคลียร์นอกหน้าต่าง จะเกิด trap ช่วยตรวจว่าโปรแกรมเดินตามเส้นทางที่ออกแบบไว้ MCC เรียก <code>DMT_Initialize()</code> ใน <code>SYSTEM_Initialize()</code> ถ้าจะใช้ ให้ตั้งค่าขีดจำกัดใน MCC ให้สัมพันธ์กับเวลาของ main loop</p>
+
+<h2 id="traps"><span class="n">12.5</span>Trap</h2>
+<p>trap handler ของ MCC (<code>traps.c</code>) เรียก <code>TRAPS_halt_on_error(code)</code> ซึ่งหยุดที่ breakpoint เมื่อต่อ debugger ฟังก์ชันนี้ประกาศเป็น <code>weak</code> เราจึงเขียนของเราเองทับได้ เช่น ปิด PWM แล้ว reset</p>
+<table>
+  <tr><th>รหัส</th><th>สาเหตุที่พบบ่อย</th></tr>
+  <tr><td class="m">TRAPS_ADDRESS_ERR</td><td>pointer ผิด, อ่าน 32-bit จาก address ที่ไม่ลงตัว 4</td></tr>
+  <tr><td class="m">TRAPS_STACK_ERR</td><td>stack ล้น (ตัวแปร local ใหญ่, เรียกฟังก์ชันซ้อนลึก)</td></tr>
+  <tr><td class="m">TRAPS_ILLEGALINSTRUCTION</td><td>กระโดดไป address ที่ไม่มีโค้ด (function pointer เป็น NULL)</td></tr>
+  <tr><td class="m">TRAPS_OVA_ERR, TRAPS_OVB_ERR …</td><td>accumulator ของ DSP ล้น</td></tr>
+  <tr><td class="m">TRAPS_DMT_ERR / TRAPS_WDT_ERR</td><td>DMT / WDT ครบเวลา</td></tr>
+</table>
+<pre data-file="app_traps.c — เขียนทับฟังก์ชัน weak" data-lang="c"><code><span class="c-k">void</span> TRAPS_halt_on_error(<span class="c-k">uint16_t</span> code)
+{
+    PWM_Disable();                 <span class="c-c">/* ปิดสัญญาณกำลังก่อนเสมอ */</span>
+    g_last_trap = code;            <span class="c-c">/* ตัวแปรใน RAM ที่ไม่ถูกล้างตอน reset (persistent) */</span>
+    __builtin_software_breakpoint();
+    <span class="c-k">while</span> (<span class="c-n">1</span>)
+    {
+        <span class="c-c">/* ให้ WDT reset */</span>
+    }
+}</code></pre>
+
+<h2 id="standards"><span class="n">12.6</span>มาตรฐานการเขียนโค้ดของทีม (สรุป)</h2>
+<div class="box std"><b>Interrupt และ callback</b><ul>
+<li>callback ของ MCC ทำงานใน ISR: สั้น ไม่มี <code>printf</code> ไม่มี delay ไม่รอ hardware</li>
+<li>ISR ตั้ง flag, main loop ทำงาน · ตัวแปรร่วมเป็น <code>static volatile</code></li>
+<li>ไม่เรียก <code>INTERRUPT_GlobalEnable()</code> ซ้ำหลัง <code>SYSTEM_Initialize()</code></li>
+<li>Clock Fail priority 7 สูงกว่า interrupt ของงาน</li></ul></div>
+<div class="box std"><b>เวลาและการรอ</b><ul>
+<li>ตัวนับรอบใช้ <code>&gt;=</code> กับ macro ที่มีหน่วย (<code>TASK_PERIOD_MS</code>)</li>
+<li>ทุกการรอ hardware มี timeout · ทุก <code>switch</code> มี <code>default</code></li>
+<li>จับเวลาด้วย <code>(g_tick_ms - start) &gt;= TIMEOUT_MS</code></li></ul></div>
+<div class="box std"><b>I/O และ peripheral</b><ul>
+<li>เขียนออกที่ LAT อ่านเข้าที่ PORT · ห้ามเขียน port เดียวกันจากทั้ง ISR และ main loop</li>
+<li>ห้ามแก้ <code>mcc_generated_files/</code> · ถ้าต้องเขียนทับ ให้ทำหลัง init และเขียนเหตุผลใน comment</li>
+<li>ตรวจการชนของขากับบอร์ดทุกครั้ง (ภาคผนวก ก) · ห้ามใช้ RA0/RA1</li>
+<li>จอ TFT: ขนาดตรงกับ MADCTL MV, แก้สีที่ bit BGR</li></ul></div>
+<div class="box std"><b>printf และชนิดข้อมูล</b><ul>
+<li>ใช้ <code>uint8_t</code>/<code>uint16_t</code>/<code>uint32_t</code> แทน <code>int</code> · ค่าคงที่ unsigned ใส่ <code>U</code>/<code>UL</code></li>
+<li><code>printf</code> ใช้ <code>PRIu16</code>/<code>PRIu32</code>, <code>%%</code>, <code>"\r\n"</code> และเรียกใน main loop เท่านั้น</li></ul></div>
+
+<h2 id="checklist"><span class="n">12.7</span>Checklist ก่อนส่งงาน</h2>
+<ul>
+<li>☐ Clock ตรงตาม baseline · FSCM เปิด · Clock Fail priority 7</li>
+<li>☐ ไม่มีการชนของขา · ไม่ใช้ RA0/RA1</li>
+<li>☐ callback ทุกตัวสั้น ไม่มี printf</li>
+<li>☐ การรอทุกจุดมี timeout · switch ทุกตัวมี default</li>
+<li>☐ PWM: dead time, clamp duty, ปิดเมื่อ fault/clock fail/trap</li>
+<li>☐ WDT เปิดและเคลียร์ที่จุดเดียวใน main loop (สำหรับงานจริง)</li>
+<li>☐ build ไม่มี warning · ทดสอบบนบอร์ดแล้ว</li>
+</ul>
+
+<h2 id="exercise"><span class="n">12.8</span>แบบฝึกหัด</h2>
+<ol>
+<li>เปิด WDT แล้วใส่ <code>while(1){}</code> หลังกดปุ่ม S1 สังเกตว่าบอร์ด reset และพิมพ์สาเหตุออก UART</li>
+<li>ทำให้เกิด address error trap โดยตั้งใจ (อ่าน <code>uint32_t</code> ผ่าน pointer ที่ address หาร 4 ไม่ลงตัว) แล้วดูค่าใน debugger</li>
+<li>ตรวจโค้ดของ project ที่ทำในบทก่อน ๆ ตาม checklist 12.7 และแก้ข้อที่ไม่ผ่าน</li>
+</ol>
+
+<div class="pager"><a href="ch11-i2c.html"><small>← ก่อนหน้า</small>บทที่ 11 I2C</a><a class="nx" href="appx-a-board.html"><small>ถัดไป →</small>ภาคผนวก ก — แผนผังขาบอร์ด Curiosity</a></div>
+<div class="foot">คู่มือ dsPIC33AK128MC106 · ฉบับที่ 1 (ธันวาคม 2569) · อ้างอิง Data Sheet DS70005539C, XC-DSC v4.00.00, MCC Melody 5.7.1</div>
+</main></div>
+</body></html>

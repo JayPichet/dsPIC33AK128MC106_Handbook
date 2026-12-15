@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>รู้จัก dsPIC33AK128MC106 — คู่มือ dsPIC33AK128MC106</title><link rel="stylesheet" href="assets/book.css"></head>
+<body>
+<div class="topbar"><div class="in"><a class="brand" href="index.html"><i>DSC</i>คู่มือ dsPIC33AK128MC106</a><span class="sp"></span><a class="nav" href="index.html">← ก่อนหน้า</a><a class="nav" href="ch02-tools.html">ถัดไป →</a></div></div>
+<div class="wrap"><nav class="toc"><h4>สารบัญ</h4><ol><li><a href="index.html">หน้าแรก · สารบัญ</a></li><li><a href="ch01-overview.html" class="cur">1. รู้จัก dsPIC33AK128MC106</a><div class="sec"><a href="#dsc">DSC คืออะไร</a><a href="#glance">dsPIC33AK128MC106 โดยสรุป</a><a href="#block">โครงสร้างภายใน</a><a href="#family">รุ่นต่าง ๆ ในตระกูล</a><a href="#memory">แผนผังหน่วยความจำ</a><a href="#electrical">ขีดจำกัดทางไฟฟ้า</a><a href="#vs33c">เทียบกับ dsPIC33C รุ่นก่อน</a><a href="#exercise">แบบฝึกหัด</a></div></li><li><a href="ch02-tools.html">2. เครื่องมือ บอร์ด และ Project แรก</a></li><li><a href="ch03-clock.html">3. ระบบ Clock</a></li><li><a href="ch04-gpio.html">4. GPIO และ Peripheral Pin Select</a></li><li><a href="ch05-interrupt.html">5. Interrupt</a></li><li><a href="ch06-timer.html">6. Timer1 และ SCCP</a></li><li><a href="ch07-uart.html">7. UART และ printf</a></li><li><a href="ch08-adc.html">8. ADC 12-bit 40 Msps</a></li><li><a href="ch09-pwm.html">9. PWM ความละเอียดสูง</a></li><li><a href="ch10-spi.html">10. SPI และจอ TFT ILI9341</a></li><li><a href="ch11-i2c.html">11. I2C</a></li><li><a href="ch12-safety.html">12. Safety, Reset และมาตรฐานการเขียนโค้ด</a></li><li><a href="appx-a-board.html">ก — แผนผังขาบอร์ด Curiosity</a></li><li><a href="appx-b-reference.html">ข — สูตร ค่า Register และคำศัพท์</a></li></ol></nav>
+<main class="page">
+<header class="chap-head"><span class="big">1</span><div class="chap-no">บทที่ 1</div><h1>รู้จัก dsPIC33AK128MC106</h1><p class="lead">DSC คืออะไร, ตระกูล, ภายในชิป, หน่วยความจำ</p></header><div class="goals"><b>เมื่ออ่านบทนี้จบ คุณจะ</b><ul>
+<li>อธิบายได้ว่า DSC ต่างจากไมโครคอนโทรลเลอร์ทั่วไปอย่างไร</li>
+<li>รู้จักส่วนประกอบหลักภายใน dsPIC33AK128MC106 และรุ่นอื่นในตระกูล</li>
+<li>อ่านแผนผังหน่วยความจำและรู้ว่าโปรแกรมเริ่มทำงานที่ address ใด</li>
+<li>รู้ขีดจำกัดทางไฟฟ้าที่ต้องเคารพเมื่อออกแบบวงจร</li></ul></div>
+
+<h2 id="dsc"><span class="n">1.1</span>DSC คืออะไร</h2>
+<p><b>Digital Signal Controller (DSC)</b> คือไมโครคอนโทรลเลอร์ที่มีหน่วยประมวลผลสัญญาณดิจิทัล (DSP) อยู่ใน CPU เดียวกัน จึงทำได้ทั้งงานควบคุมทั่วไป (อ่านปุ่ม สื่อสาร แสดงผล) และงานคำนวณหนัก ๆ แบบเวลาจริง เช่น กรองสัญญาณ คำนวณ PID หรือแปลงพิกัดในการควบคุมมอเตอร์แบบ FOC</p>
+<p>สิ่งที่ทำให้ DSC เหมาะกับงานควบคุมคือ</p>
+<ul>
+<li><b>คำสั่ง MAC</b> (คูณแล้วบวกสะสม) ทำเสร็จใน cycle เดียว พร้อม accumulator 72-bit สองชุด จึงสะสมผลรวมได้มากโดยไม่ล้น</li>
+<li><b>Interrupt ตอบสนองเร็วและแน่นอน</b> มีชุด register สำรอง (context) 8 ชั้น ทำให้สลับเข้า ISR ได้เร็ว</li>
+<li><b>Peripheral สำหรับงานกำลัง</b> เช่น PWM ความละเอียดสูง ADC ความเร็วสูง comparator และ op-amp อยู่ในชิป</li>
+</ul>
+
+<h2 id="glance"><span class="n">1.2</span>dsPIC33AK128MC106 โดยสรุป</h2>
+<div class="kv">
+  <div><span>CPU</span><b>200</b> <small>MHz, 32-bit</small></div>
+  <div><span>Flash / RAM</span><b>128</b> <small>KB / 16 KB</small></div>
+  <div><span>ADC 12-bit</span><b>40</b> <small>Msps × 2 ชุด</small></div>
+  <div><span>PWM</span><b>2.5</b> <small>ns resolution</small></div>
+</div>
+<table>
+  <caption>ตาราง 1-1 คุณสมบัติหลัก (Data Sheet หน้า 1–5)</caption>
+  <tr><th>กลุ่ม</th><th>รายละเอียด</th></tr>
+  <tr><td>CPU</td><td>32-bit, 200 MHz, FPU แบบ single และ double precision, instruction cache 2 KB, W register 32-bit 16 ตัว, accumulator 72-bit 2 ชุด, ใช้ชุดคำสั่ง 16-bit dsPIC33 ได้</td></tr>
+  <tr><td>หน่วยความจำ</td><td>Flash 128 KB (เขียน/ลบ 10,000 รอบ, เก็บข้อมูล 20 ปี, มี ECC), RAM 16 KB (มี ECC และ self-test), DMA 6 ช่อง</td></tr>
+  <tr><td>Clock</td><td>FRC 8 MHz ±1 %, Backup FRC 8 MHz, คริสตัลภายนอก, PLL 1.6 GHz 2 ชุด</td></tr>
+  <tr><td>Analog</td><td>ADC 12-bit 2 ชุด 40 Msps (สูงสุด 22 ขา analog), comparator 5 ns + DAC 12-bit 3 ชุด, op-amp 100 MHz 3 ตัว</td></tr>
+  <tr><td>PWM / Timer</td><td>PWM 4 generator (8 ขา) ความละเอียด 2.5 ns, Timer 32-bit 1 ตัว (Timer1), SCCP 4 ชุด, QEI 1 ชุด, PTG, CLC 4 ชุด</td></tr>
+  <tr><td>สื่อสาร</td><td>UART 3 ชุด (รองรับ LIN, DMX, IrDA, Smart card), SPI 3 ชุด (รองรับ I2S), I2C 2 ชุด (สูงสุด 1 MHz, SMBus/PMBus), SENT 2 ชุด, BiSS</td></tr>
+  <tr><td>Safety / Security</td><td>Watchdog แบบ window, Deadman Timer, Fail-Safe Clock Monitor, CRC 32-bit, Secure Boot, Secure Debug, Immutable Root of Trust</td></tr>
+  <tr><td>ไฟเลี้ยง / อุณหภูมิ</td><td>3.0–3.6 V · −40 ถึง +85 °C (I), +125 °C (E), +150 °C (H)</td></tr>
+</table>
+<div class="box note"><b>หมายเหตุ</b><p>ชิปรุ่นนี้ <b>ไม่มี CAN</b> ถ้างานต้องใช้ CAN หรือ CAN FD ต้องเลือกชิปตระกูลอื่นใน dsPIC33A</p></div>
+
+<h2 id="block"><span class="n">1.3</span>โครงสร้างภายใน</h2>
+<figure>
+<svg viewBox="0 0 760 330" xmlns="http://www.w3.org/2000/svg" font-family="BookSans,sans-serif" font-size="13">
+  <rect x="10" y="10" width="740" height="310" rx="10" fill="#fff" stroke="#1f2430" stroke-width="1.5"/>
+  <rect x="30" y="30" width="200" height="120" rx="8" fill="#c8102e"/>
+  <text x="130" y="60" fill="#fff" text-anchor="middle" font-weight="700" font-size="15">CPU 32-bit 200 MHz</text>
+  <text x="130" y="84" fill="#fff" text-anchor="middle">DSP engine · 2 × ACC 72-bit</text>
+  <text x="130" y="104" fill="#fff" text-anchor="middle">FPU (single + double)</text>
+  <text x="130" y="124" fill="#fff" text-anchor="middle">Instruction cache 2 KB</text>
+  <rect x="30" y="170" width="95" height="60" rx="6" fill="#f3f0ea" stroke="#999"/><text x="77" y="196" text-anchor="middle" font-weight="600">Flash</text><text x="77" y="214" text-anchor="middle">128 KB + ECC</text>
+  <rect x="135" y="170" width="95" height="60" rx="6" fill="#f3f0ea" stroke="#999"/><text x="182" y="196" text-anchor="middle" font-weight="600">RAM</text><text x="182" y="214" text-anchor="middle">16 KB + ECC</text>
+  <rect x="30" y="245" width="200" height="55" rx="6" fill="#f3f0ea" stroke="#999"/><text x="130" y="268" text-anchor="middle" font-weight="600">Clock: FRC · BFRC · PLL1 · PLL2</text><text x="130" y="287" text-anchor="middle">DMA 6 ช่อง · Interrupt Controller</text>
+  <rect x="250" y="30" width="16" height="270" rx="3" fill="#1f2430"/>
+  <text x="258" y="320" text-anchor="middle" font-size="11" fill="#626b7a">Bus Matrix</text>
+  <g font-size="12.5">
+    <rect x="285" y="30" width="215" height="62" rx="6" fill="#fbeef0" stroke="#c8102e"/><text x="392" y="55" text-anchor="middle" font-weight="700">งานกำลัง / มอเตอร์</text><text x="392" y="76" text-anchor="middle">PWM 4 คู่ · QEI · PTG · CLC</text>
+    <rect x="285" y="102" width="215" height="62" rx="6" fill="#fbeef0" stroke="#c8102e"/><text x="392" y="127" text-anchor="middle" font-weight="700">Analog</text><text x="392" y="148" text-anchor="middle">ADC × 2 · CMP + DAC × 3 · Op-amp × 3</text>
+    <rect x="285" y="174" width="215" height="62" rx="6" fill="#edf3fd" stroke="#1f5fbf"/><text x="392" y="199" text-anchor="middle" font-weight="700">สื่อสาร</text><text x="392" y="220" text-anchor="middle">UART × 3 · SPI × 3 · I2C × 2 · SENT × 2</text>
+    <rect x="285" y="246" width="215" height="54" rx="6" fill="#edf3fd" stroke="#1f5fbf"/><text x="392" y="268" text-anchor="middle" font-weight="700">เวลา</text><text x="392" y="287" text-anchor="middle">Timer1 32-bit · SCCP × 4</text>
+    <rect x="520" y="30" width="210" height="130" rx="6" fill="#eaf6ef" stroke="#167a4a"/><text x="625" y="55" text-anchor="middle" font-weight="700">Safety &amp; Security</text>
+    <text x="625" y="78" text-anchor="middle">WDT · DMT · FSCM · CRC</text><text x="625" y="98" text-anchor="middle">RAM self-test (MBIST)</text><text x="625" y="118" text-anchor="middle">Secure Boot / Debug</text><text x="625" y="138" text-anchor="middle">I/O Integrity Monitor</text>
+    <rect x="520" y="174" width="210" height="126" rx="6" fill="#fff" stroke="#1f2430"/><text x="625" y="199" text-anchor="middle" font-weight="700">I/O Port A–D</text>
+    <text x="625" y="222" text-anchor="middle">49 ขา (64-pin)</text><text x="625" y="242" text-anchor="middle">Peripheral Pin Select</text><text x="625" y="262" text-anchor="middle">Pull-up / Pull-down</text><text x="625" y="282" text-anchor="middle">Open-drain · 5 V tolerant บางขา</text>
+  </g>
+</svg>
+<figcaption>รูป 1-1 แผนภาพโครงสร้างอย่างง่ายของ dsPIC33AK128MC106 (สรุปจาก Data Sheet บทที่ 1)</figcaption>
+</figure>
+
+<h2 id="family"><span class="n">1.4</span>รุ่นต่าง ๆ ในตระกูล</h2>
+<p>ชื่อรุ่นบอกคุณสมบัติได้ทั้งหมด ตัวอย่าง <code>dsPIC33AK128MC106T-I/PT</code></p>
+<table>
+  <caption>ตาราง 1-2 การอ่านชื่อรุ่น (Data Sheet หน้า 1526)</caption>
+  <tr><th>ส่วน</th><th>ค่า</th><th>ความหมาย</th></tr>
+  <tr><td>dsPIC 33A</td><td>—</td><td>DSC 32-bit ตระกูล dsPIC33A</td></tr>
+  <tr><td>K</td><td>K</td><td>Single core</td></tr>
+  <tr><td>128</td><td>32 / 64 / 128</td><td>ขนาด Flash (KB)</td></tr>
+  <tr><td>MC</td><td>MC</td><td>Motor Control และงานควบคุมเวลาจริงทั่วไป</td></tr>
+  <tr><td>106</td><td>102 / 103 / 105 / 106</td><td>28 / 36 / 48 / 64 ขา</td></tr>
+  <tr><td>T</td><td>ว่าง / T</td><td>บรรจุแบบ tube/tray / Tape &amp; Reel</td></tr>
+  <tr><td>I</td><td>I / E / H</td><td>−40…+85 °C / −40…+125 °C / −40…+150 °C</td></tr>
+  <tr><td>PT</td><td>SS / M7 / PT</td><td>SSOP / VQFN / TQFP</td></tr>
+</table>
+<p>ทุกรุ่นในตระกูลมี peripheral ชุดเดียวกัน ต่างกันที่ขนาด Flash จำนวนขา และจำนวนขา analog ดังนั้นโค้ดที่เขียนบนรุ่น 64 ขาย้ายไปรุ่นขาน้อยกว่าได้ ถ้าไม่ได้ใช้ขาที่ไม่มีในรุ่นนั้น</p>
+
+<h2 id="memory"><span class="n">1.5</span>แผนผังหน่วยความจำ</h2>
+<p>dsPIC33A ใช้ <b>หน่วยความจำแบบรวม (unified memory map)</b> คือ register, RAM และ Flash อยู่ใน address space เดียวกันขนาด 8 MB ไม่ต้องสลับหน้า (page) แบบ dsPIC33C ทำให้ pointer ตัวเดียวชี้ได้ทั้ง RAM และ Flash</p>
+<table>
+  <caption>ตาราง 1-3 พื้นที่หลักใน address space (Data Sheet รูป 4-1 และ 5-1)</caption>
+  <tr><th class="m">Address</th><th>พื้นที่</th><th>หมายเหตุ</th></tr>
+  <tr><td class="m">0x000000 – 0x003FFF</td><td>SFR (Special Function Register)</td><td>register ของ peripheral 16 KB แบ่งเป็น bus เร็ว (1:1), มาตรฐาน (1:2), ช้า (1:4)</td></tr>
+  <tr><td class="m">0x004000 – 0x005FFF</td><td>X RAM 8 KB</td><td rowspan="2">RAM รวม 16 KB · คำสั่ง DSP อ่าน X และ Y พร้อมกันได้</td></tr>
+  <tr><td class="m">0x006000 – 0x007FFF</td><td>Y RAM 8 KB</td></tr>
+  <tr><td class="m">0x7C0000 – 0x7CFFFF</td><td>Configuration, calibration, Far SFR</td><td>ค่า config bit และ register บางส่วน</td></tr>
+  <tr class="hl"><td class="m">0x800000</td><td>Reset vector</td><td>CPU เริ่มทำงานที่นี่หลัง reset</td></tr>
+  <tr><td class="m">0x800004</td><td>Interrupt Vector Table (IVT)</td><td>ย้ายได้ด้วย register <code>IVTBASE</code></td></tr>
+  <tr><td class="m">0x800000 – 0x81FFFF</td><td>Program Flash 128 KB</td><td>โค้ดและค่าคงที่ (<code>const</code>)</td></tr>
+</table>
+<div class="box tip"><b>เคล็ดลับ</b><p>RAM มีแค่ 16 KB ตัวแปรขนาดใหญ่ที่ไม่เปลี่ยนค่า เช่น ตาราง sine หรือฟอนต์ตัวอักษร ให้ประกาศเป็น <code>const</code> เพื่อให้ compiler เก็บไว้ใน Flash</p></div>
+
+<h2 id="electrical"><span class="n">1.6</span>ขีดจำกัดทางไฟฟ้า</h2>
+<table>
+  <caption>ตาราง 1-4 ค่าที่ต้องรู้ (Data Sheet ตาราง 37-1, 37-2, 37-5, 37-6)</caption>
+  <tr><th>พารามิเตอร์</th><th>ค่า</th></tr>
+  <tr><td>แรงดันใช้งาน VDD</td><td class="m">3.0 – 3.6 V</td></tr>
+  <tr><td>VDD สูงสุดห้ามเกิน (absolute max)</td><td class="m">4.0 V</td></tr>
+  <tr><td>AVDD เทียบ VDD</td><td>ต่างกันไม่เกิน ±300 mV ตลอดเวลา รวมตอนจ่ายไฟ</td></tr>
+  <tr><td>ขาที่ทน 5 V (บางขา)</td><td class="m">สูงสุด 5.5 V เมื่อ VDD ≥ 3.0 V</td></tr>
+  <tr><td>ขาทั่วไป</td><td class="m">−0.3 V ถึง VDD + 0.3 V</td></tr>
+  <tr><td>กระแสต่อขา I/O</td><td class="m">15 mA (ขา 4x) / 25 mA (ขา 8x)</td></tr>
+  <tr><td>กระแสรวมทุกขา</td><td class="m">200 mA</td></tr>
+  <tr><td>Brown-out reset</td><td class="m">2.84 – 2.99 V (typ 2.94 V)</td></tr>
+  <tr><td>กระแสใช้งานที่ 200 MHz, 25 °C</td><td class="m">26 mA typ, 45 mA max</td></tr>
+</table>
+<div class="box warn"><b>ระวัง</b><p>ห้ามต่อสัญญาณ 5 V เข้าขาที่ไม่ใช่ขาทน 5 V ดูขาที่ทน 5 V จาก pin diagram ใน datasheet (ขาที่แรเงา) ทุกครั้งก่อนออกแบบวงจร</p></div>
+
+<h2 id="vs33c"><span class="n">1.7</span>เทียบกับ dsPIC33C รุ่นก่อน</h2>
+<table>
+  <tr><th>หัวข้อ</th><th>dsPIC33C</th><th>dsPIC33A (เล่มนี้)</th></tr>
+  <tr><td>CPU</td><td>16-bit, 100 MHz</td><td>32-bit, 200 MHz</td></tr>
+  <tr><td>เลขทศนิยม</td><td>software library</td><td>hardware FPU</td></tr>
+  <tr><td>Accumulator</td><td>40-bit × 2</td><td>72-bit × 2</td></tr>
+  <tr><td>หน่วยความจำ</td><td>Flash กับ data แยกกัน, ต้องสลับหน้า</td><td>รวมเป็นชุดเดียว, address เชิงเส้น</td></tr>
+  <tr><td>Register</td><td>16-bit</td><td>32-bit (ค่าคงที่ใน MCC ลงท้าย <code>UL</code>)</td></tr>
+</table>
+<p>ถ้าย้ายโค้ดจาก dsPIC33CK มาใช้ Microchip มีคู่มือ <i>dsPIC33CK to dsPIC33AK Migration and Performance Enhancement Guide</i> (DS70005574)</p>
+
+<h2 id="exercise"><span class="n">1.8</span>แบบฝึกหัด</h2>
+<ol>
+<li>รุ่น <code>dsPIC33AK64MC103-E/M7</code> มี Flash เท่าไร กี่ขา ใช้ได้ที่อุณหภูมิเท่าไร และเป็นแพ็กเกจอะไร</li>
+<li>ถ้าต้องเก็บตารางค่า 1,024 ค่า แบบ <code>float</code> (4 byte) ควรเก็บใน RAM หรือ Flash เพราะอะไร</li>
+<li>CPU เริ่มทำงานที่ address ใดหลัง reset และ IVT อยู่ที่ใดโดยค่าเริ่มต้น</li>
+</ol>
+
+<div class="pager"><a href="index.html"><small>← ก่อนหน้า</small>หน้าแรก · สารบัญ</a><a class="nx" href="ch02-tools.html"><small>ถัดไป →</small>บทที่ 2 เครื่องมือ บอร์ด และ Project แรก</a></div>
+<div class="foot">คู่มือ dsPIC33AK128MC106 · ฉบับที่ 1 (ธันวาคม 2569) · อ้างอิง Data Sheet DS70005539C, XC-DSC v4.00.00, MCC Melody 5.7.1</div>
+</main></div>
+</body></html>

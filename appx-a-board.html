@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ภาคผนวก ก — แผนผังขาบอร์ด Curiosity — คู่มือ dsPIC33AK128MC106</title><link rel="stylesheet" href="assets/book.css"></head>
+<body>
+<div class="topbar"><div class="in"><a class="brand" href="index.html"><i>DSC</i>คู่มือ dsPIC33AK128MC106</a><span class="sp"></span><a class="nav" href="ch12-safety.html">← ก่อนหน้า</a><a class="nav" href="appx-b-reference.html">ถัดไป →</a></div></div>
+<div class="wrap"><nav class="toc"><h4>สารบัญ</h4><ol><li><a href="index.html">หน้าแรก · สารบัญ</a></li><li><a href="ch01-overview.html">1. รู้จัก dsPIC33AK128MC106</a></li><li><a href="ch02-tools.html">2. เครื่องมือ บอร์ด และ Project แรก</a></li><li><a href="ch03-clock.html">3. ระบบ Clock</a></li><li><a href="ch04-gpio.html">4. GPIO และ Peripheral Pin Select</a></li><li><a href="ch05-interrupt.html">5. Interrupt</a></li><li><a href="ch06-timer.html">6. Timer1 และ SCCP</a></li><li><a href="ch07-uart.html">7. UART และ printf</a></li><li><a href="ch08-adc.html">8. ADC 12-bit 40 Msps</a></li><li><a href="ch09-pwm.html">9. PWM ความละเอียดสูง</a></li><li><a href="ch10-spi.html">10. SPI และจอ TFT ILI9341</a></li><li><a href="ch11-i2c.html">11. I2C</a></li><li><a href="ch12-safety.html">12. Safety, Reset และมาตรฐานการเขียนโค้ด</a></li><li><a href="appx-a-board.html" class="cur">ก — แผนผังขาบอร์ด Curiosity</a><div class="sec"><a href="#debug">ขาโปรแกรมและ debug</a><a href="#leds">LED และปุ่ม</a><a href="#uart">USB-UART</a><a href="#mikrobus">mikroBUS A</a><a href="#i2c">I2C และ Xplained Pro</a><a href="#rp">ตารางเลข RP</a></div></li><li><a href="appx-b-reference.html">ข — สูตร ค่า Register และคำศัพท์</a></li></ol></nav>
+<main class="page">
+<header class="chap-head"><span class="big">ก</span><div class="chap-no">ภาคผนวก</div><h1>แผนผังขาบอร์ด Curiosity</h1><p class="lead">ขาที่ต่อกับ LED ปุ่ม UART mikroBUS</p></header><p>ตารางนี้รวมขาของ dsPIC33AK128MC106 ที่ต่อกับอุปกรณ์บนบอร์ด dsPIC33 Curiosity (EV74H48A) + DIM (EV02G02A) และหน้าที่อื่นของขาเดียวกัน ใช้ตรวจการชนก่อนเลือกขาทุกครั้ง (ที่มา: Curiosity User Guide DS70005562D, DIM Info Sheet DS70005556B และการทดลองของทีม)</p>
+
+<h2 id="debug">ขาโปรแกรมและ debug</h2>
+<table>
+  <tr><th>ขา</th><th>หน้าที่บนบอร์ด</th><th>หมายเหตุ</th></tr>
+  <tr class="hl"><td class="m">RA0</td><td>PGD2 — PKOB4</td><td>ห้ามใช้</td></tr>
+  <tr class="hl"><td class="m">RA1</td><td>PGC2 — PKOB4</td><td>ห้ามใช้ (เป็น AD1AN7 ด้วย)</td></tr>
+  <tr><td class="m">RB3 / RB4</td><td>PGD1 / PGC1</td><td>ICSP คู่ที่ 1 · เป็น SDA1/SCL1</td></tr>
+  <tr><td class="m">RC3 / RC2</td><td>PGD3 / PGC3</td><td>ICSP คู่ที่ 3 · เป็น LED0 / LED_R</td></tr>
+</table>
+
+<h2 id="leds">LED และปุ่ม</h2>
+<table>
+  <tr><th>ขา</th><th>อุปกรณ์</th><th>ระดับ</th><th>หน้าที่อื่น</th></tr>
+  <tr><td class="m">RC2</td><td>LED_R (RGB แดง)</td><td>active-high</td><td>PGC3, PWM4H, mikroBUS A PWM</td></tr>
+  <tr><td class="m">RD0</td><td>LED_G (RGB เขียว)</td><td>active-high</td><td>PWM2H</td></tr>
+  <tr><td class="m">RD2</td><td>LED_B (RGB น้ำเงิน)</td><td>active-high</td><td>PWM1H</td></tr>
+  <tr><td class="m">RC3</td><td>LED0</td><td>active-high</td><td>PGD3, PWM3H</td></tr>
+  <tr><td class="m">RC4</td><td>LED1</td><td>active-high</td><td>PWM3L</td></tr>
+  <tr><td class="m">RC5</td><td>LED2</td><td>active-high</td><td>PWM4L</td></tr>
+  <tr><td class="m">RC6 – RC10</td><td>LED3 – LED7</td><td>active-high</td><td></td></tr>
+  <tr><td class="m">RB5</td><td>ปุ่ม S1</td><td>active-low, มี pull-up</td><td></td></tr>
+  <tr><td class="m">RB4</td><td>ปุ่ม S2</td><td>active-low, มี pull-up</td><td>SCL1, PGC1</td></tr>
+  <tr><td class="m">RA6</td><td>ปุ่ม S3</td><td>active-low, มี pull-up</td><td>AD1AN2</td></tr>
+  <tr><td class="m">RA7</td><td>Potentiometer 10 kΩ</td><td>analog</td><td>AD1AN6</td></tr>
+</table>
+
+<h2 id="uart">USB-UART</h2>
+<table>
+  <tr><th>ช่อง</th><th>TX ของ dsPIC</th><th>RX ของ dsPIC</th><th>หน้าที่อื่น</th></tr>
+  <tr><td>MCP2221A</td><td class="m">RD1 (RP50)</td><td class="m">RD3 (RP52)</td><td>PWM2L / PWM1L</td></tr>
+  <tr><td>PKOB4 back-channel</td><td class="m">RD9 (RP58)</td><td class="m">RD10 (RP59)</td><td></td></tr>
+</table>
+
+<h2 id="mikrobus">mikroBUS A</h2>
+<table>
+  <tr><th>ขา mikroBUS</th><th>ขา dsPIC</th><th>หมายเหตุ</th></tr>
+  <tr><td>SCK</td><td class="m">RC0 (RP33)</td><td>SPI1 SCK ในบทที่ 10</td></tr>
+  <tr><td>MOSI</td><td class="m">RC11 (RP44)</td><td>SDO1</td></tr>
+  <tr><td>MISO</td><td class="m">RD11 (RP60)</td><td>ใช้ร่วมกับ QSPI flash (CS = RD4 ต้อง High)</td></tr>
+  <tr><td>CS</td><td class="m">RB7</td><td></td></tr>
+  <tr><td>RST</td><td class="m">RB6</td><td>AD1AN8</td></tr>
+  <tr><td>INT</td><td class="m">RA5</td><td>AD1AN3</td></tr>
+  <tr><td>AN</td><td class="m">RA11</td><td>AD1AN10</td></tr>
+  <tr><td>PWM</td><td class="m">RC2</td><td>LED_R</td></tr>
+  <tr><td>SDA / SCL</td><td class="m">RD8 / RD7</td><td>I2C2 ขาสำรอง (FDEVOPT_ALTI2C2 = ON)</td></tr>
+</table>
+<div class="box note"><b>หมายเหตุ</b><p>project จอ TFT ของทีมต่อสายเองไม่ตรงกับตำแหน่ง mikroBUS ทุกขา (CS = RA11, DC = RB6, RESET = RB7, LED = RA5) ดูตาราง 10-2</p></div>
+
+<h2 id="i2c">I2C และ Xplained Pro</h2>
+<table>
+  <tr><th>สัญญาณ</th><th>ขา</th><th>ต่อกับ</th></tr>
+  <tr><td>ASDA1 / ASCL1</td><td class="m">RD6 / RD5</td><td>mikroBUS B, Xplained Pro (FDEVOPT_ALTI2C1 = ON)</td></tr>
+  <tr><td>ASDA2 / ASCL2</td><td class="m">RD8 / RD7</td><td>mikroBUS A, MCP2221A (FDEVOPT_ALTI2C2 = ON)</td></tr>
+  <tr><td>SDA1 / SCL1</td><td class="m">RB3 / RB4</td><td>Xplained Pro pin 3 (RB3) · ไม่มี pull-up · RB4 = S2</td></tr>
+  <tr><td>AD1AN11</td><td class="m">RB8</td><td>Xplained Pro pin 7</td></tr>
+</table>
+
+<h2 id="rp">ตารางเลข RP</h2>
+<p>RPn = 1 + 16 × (A=0, B=1, C=2, D=3) + bit · ตารางนี้ใช้หาเลขเท่านั้น ก่อนใช้ขาใดกับ PPS ให้ตรวจใน pin table ของ datasheet ว่าขานั้นมีฟังก์ชัน RPn</p>
+<table>
+  <tr><th>Port</th><th>bit 0</th><th>bit 1</th><th>bit 2</th><th>bit 3</th><th>bit 4</th><th>bit 5</th><th>bit 6</th><th>bit 7</th><th>bit 8</th><th>bit 9</th><th>bit 10</th><th>bit 11</th><th>bit 12</th></tr>
+  <tr><td>A</td><td>1</td><td>2</td><td>3</td><td>4</td><td>5</td><td>6</td><td>7</td><td>8</td><td>9</td><td>10</td><td>11</td><td>12</td><td>—</td></tr>
+  <tr><td>B</td><td>17</td><td>18</td><td>19</td><td>20</td><td>21</td><td>22</td><td>23</td><td>24</td><td>25</td><td>26</td><td>27</td><td>28</td><td>—</td></tr>
+  <tr><td>C</td><td>33</td><td>34</td><td>35</td><td>36</td><td>37</td><td>38</td><td>39</td><td>40</td><td>41</td><td>42</td><td>43</td><td>44</td><td>—</td></tr>
+  <tr><td>D</td><td>49</td><td>50</td><td>51</td><td>52</td><td>53</td><td>54</td><td>55</td><td>56</td><td>57</td><td>58</td><td>59</td><td>60</td><td>61</td></tr>
+</table>
+
+<div class="pager"><a href="ch12-safety.html"><small>← ก่อนหน้า</small>บทที่ 12 Safety, Reset และมาตรฐานการเขียนโค้ด</a><a class="nx" href="appx-b-reference.html"><small>ถัดไป →</small>ภาคผนวก ข — สูตร ค่า Register และคำศัพท์</a></div>
+<div class="foot">คู่มือ dsPIC33AK128MC106 · ฉบับที่ 1 (ธันวาคม 2569) · อ้างอิง Data Sheet DS70005539C, XC-DSC v4.00.00, MCC Melody 5.7.1</div>
+</main></div>
+</body></html>

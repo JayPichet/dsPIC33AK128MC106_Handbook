@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ระบบ Clock — คู่มือ dsPIC33AK128MC106</title><link rel="stylesheet" href="assets/book.css"></head>
+<body>
+<div class="topbar"><div class="in"><a class="brand" href="index.html"><i>DSC</i>คู่มือ dsPIC33AK128MC106</a><span class="sp"></span><a class="nav" href="ch02-tools.html">← ก่อนหน้า</a><a class="nav" href="ch04-gpio.html">ถัดไป →</a></div></div>
+<div class="wrap"><nav class="toc"><h4>สารบัญ</h4><ol><li><a href="index.html">หน้าแรก · สารบัญ</a></li><li><a href="ch01-overview.html">1. รู้จัก dsPIC33AK128MC106</a></li><li><a href="ch02-tools.html">2. เครื่องมือ บอร์ด และ Project แรก</a></li><li><a href="ch03-clock.html" class="cur">3. ระบบ Clock</a><div class="sec"><a href="#why">ทำไมต้องเข้าใจ clock</a><a href="#sources">แหล่ง clock</a><a href="#pll">PLL ทำงานอย่างไร</a><a href="#clkgen">Clock Generator</a><a href="#mcc">ตั้งค่าใน MCC</a><a href="#fscm">Fail-Safe Clock Monitor</a><a href="#tips">สรุปและข้อควรระวัง</a><a href="#exercise">แบบฝึกหัด</a></div></li><li><a href="ch04-gpio.html">4. GPIO และ Peripheral Pin Select</a></li><li><a href="ch05-interrupt.html">5. Interrupt</a></li><li><a href="ch06-timer.html">6. Timer1 และ SCCP</a></li><li><a href="ch07-uart.html">7. UART และ printf</a></li><li><a href="ch08-adc.html">8. ADC 12-bit 40 Msps</a></li><li><a href="ch09-pwm.html">9. PWM ความละเอียดสูง</a></li><li><a href="ch10-spi.html">10. SPI และจอ TFT ILI9341</a></li><li><a href="ch11-i2c.html">11. I2C</a></li><li><a href="ch12-safety.html">12. Safety, Reset และมาตรฐานการเขียนโค้ด</a></li><li><a href="appx-a-board.html">ก — แผนผังขาบอร์ด Curiosity</a></li><li><a href="appx-b-reference.html">ข — สูตร ค่า Register และคำศัพท์</a></li></ol></nav>
+<main class="page">
+<header class="chap-head"><span class="big">3</span><div class="chap-no">บทที่ 3</div><h1>ระบบ Clock</h1><p class="lead">FRC, PLL1/PLL2, Clock Generator, FSCM</p></header><div class="goals"><b>เมื่ออ่านบทนี้จบ คุณจะ</b><ul>
+<li>รู้จักแหล่ง clock ทั้งหมดของชิป</li>
+<li>คำนวณความถี่ของ PLL และ Clock Generator ได้</li>
+<li>เข้าใจค่ามาตรฐานที่ทีมใช้ทุก project และเหตุผล</li>
+<li>เปิดใช้ Fail-Safe Clock Monitor เพื่อให้ระบบทำงานต่อได้เมื่อ clock หลักเสีย</li></ul></div>
+
+<h2 id="why"><span class="n">3.1</span>ทำไมต้องเข้าใจ clock</h2>
+<p>ทุก peripheral นับเวลาจาก clock ถ้าไม่รู้ว่า peripheral ตัวไหนได้ clock เท่าไร ก็คำนวณ baud rate ของ UART, คาบของ Timer หรือความเร็ว SPI ไม่ได้ dsPIC33AK มีระบบ clock ที่ยืดหยุ่นกว่ารุ่นเก่ามาก คือมี <b>Clock Generator (CLK Gen) หลายตัว</b> แต่ละตัวเลือกแหล่ง clock และตัวหารของตัวเองได้ แล้วจ่ายให้ peripheral แต่ละกลุ่ม</p>
+
+<h2 id="sources"><span class="n">3.2</span>แหล่ง clock</h2>
+<table>
+  <tr><th>แหล่ง</th><th>ความถี่</th><th>ใช้ทำอะไร</th></tr>
+  <tr><td>FRC (Fast RC)</td><td class="m">8 MHz ±1 % (0–85 °C)</td><td>clock เริ่มต้นหลัง reset และเป็นต้นทางของ PLL ในเล่มนี้</td></tr>
+  <tr><td>BFRC (Backup FRC)</td><td class="m">8 MHz ±2 %</td><td>clock สำรองเมื่อ clock หลักเสีย และ clock ของ Watchdog</td></tr>
+  <tr><td>POSC (คริสตัล/clock ภายนอก)</td><td>ตามคริสตัล</td><td>เมื่อต้องการความแม่นยำสูงกว่า FRC เช่น งานสื่อสารที่เข้มงวด</td></tr>
+  <tr><td>PLL1, PLL2</td><td>VCO สูงสุด 1.6 GHz</td><td>คูณความถี่ให้สูงพอสำหรับ CPU และ peripheral ความเร็วสูง</td></tr>
+</table>
+
+<h2 id="pll"><span class="n">3.3</span>PLL ทำงานอย่างไร</h2>
+<p>PLL รับ clock เข้า (F<sub>PLLI</sub>) หารด้วย N1 คูณด้วย M ได้ความถี่ VCO แล้วมีทางออกสองทาง คือ <b>PLL Out</b> (หารด้วย N2 × N3) และ <b>VCO Divider</b> (หารด้วย 2 × INTDIV)</p>
+<div class="formula"><span class="lbl">สูตร 3-1 ถึง 3-3 (Data Sheet Equation 12-2, 12-3 และหัวข้อ 12.4)</span>
+F<sub>VCO</sub> = F<sub>PLLI</sub> × M / N1 &nbsp;&nbsp;&nbsp;(M = PLLFBDIV, N1 = PLLPRE)<br>
+F<sub>PLLO</sub> = F<sub>VCO</sub> / (N2 × N3) &nbsp;&nbsp;(N2 = POSTDIV1, N3 = POSTDIV2, ต้องให้ N2 ≥ N3)<br>
+F<sub>VCODIV</sub> = F<sub>VCO</sub> / (2 × INTDIV)</div>
+
+<h3>ค่ามาตรฐานของทีม</h3>
+<table>
+  <tr><th></th><th>PLL1</th><th>PLL2</th></tr>
+  <tr><td>Input</td><td class="m">FRC 8 MHz, N1 = 1</td><td class="m">FRC 8 MHz, N1 = 1</td></tr>
+  <tr><td>M (PLLFBDIV)</td><td class="m">200 → VCO 1600 MHz</td><td class="m">80 → VCO 640 MHz</td></tr>
+  <tr><td>N2 × N3</td><td class="m">4 × 1 → PLL Out 400 MHz</td><td class="m">4 × 2 → PLL Out 80 MHz</td></tr>
+  <tr><td>INTDIV</td><td class="m">4 → VCO Div 200 MHz</td><td class="m">1 → VCO Div 320 MHz</td></tr>
+  <tr><td>Register (จาก MCC)</td><td class="m">PLL1DIV = 0x0100C821<br>VCO1DIV = 0x00040000</td><td class="m">PLL2DIV = 0x01005022<br>VCO2DIV = 0x00010000</td></tr>
+</table>
+<p>ตรวจสูตร: PLL1 → 8 × 200 = 1600 MHz, 1600 / (4 × 1) = 400 MHz, 1600 / (2 × 4) = 200 MHz · PLL2 → 8 × 80 = 640 MHz, 640 / (4 × 2) = 80 MHz, 640 / (2 × 1) = 320 MHz</p>
+
+<h2 id="clkgen"><span class="n">3.4</span>Clock Generator</h2>
+<figure>
+<svg viewBox="0 0 760 300" xmlns="http://www.w3.org/2000/svg" font-family="BookSans,sans-serif" font-size="12.5">
+  <defs><marker id="a3" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#626b7a"/></marker></defs>
+  <rect x="10" y="120" width="100" height="50" rx="6" fill="#f3f0ea" stroke="#999"/><text x="60" y="142" text-anchor="middle" font-weight="700">FRC</text><text x="60" y="160" text-anchor="middle">8 MHz</text>
+  <rect x="160" y="40" width="150" height="80" rx="6" fill="#fff" stroke="#1f2430"/><text x="235" y="62" text-anchor="middle" font-weight="700">PLL1</text><text x="235" y="82" text-anchor="middle">VCO 1600 MHz</text><text x="235" y="100" text-anchor="middle">Out 400 · VCO Div 200</text>
+  <rect x="160" y="170" width="150" height="80" rx="6" fill="#fff" stroke="#1f2430"/><text x="235" y="192" text-anchor="middle" font-weight="700">PLL2</text><text x="235" y="212" text-anchor="middle">VCO 640 MHz</text><text x="235" y="230" text-anchor="middle">Out 80 · VCO Div 320</text>
+  <path d="M110,140 L160,80" stroke="#626b7a" fill="none" marker-end="url(#a3)"/><path d="M110,150 L160,210" stroke="#626b7a" fill="none" marker-end="url(#a3)"/>
+  <g>
+    <rect x="380" y="14" width="200" height="34" rx="5" fill="#c8102e"/><text x="480" y="36" text-anchor="middle" fill="#fff" font-weight="700">CLK Gen 1 · 200 MHz → CPU</text>
+    <rect x="380" y="56" width="200" height="34" rx="5" fill="#fbeef0" stroke="#c8102e"/><text x="480" y="78" text-anchor="middle">CLK Gen 5 · 400 MHz → PWM</text>
+    <rect x="380" y="140" width="200" height="34" rx="5" fill="#edf3fd" stroke="#1f5fbf"/><text x="480" y="162" text-anchor="middle">CLK Gen 6 · 320 MHz → ADC</text>
+    <rect x="380" y="182" width="200" height="34" rx="5" fill="#edf3fd" stroke="#1f5fbf"/><text x="480" y="204" text-anchor="middle">CLK Gen 8 · 320 MHz → UART</text>
+    <rect x="380" y="224" width="200" height="34" rx="5" fill="#edf3fd" stroke="#1f5fbf"/><text x="480" y="246" text-anchor="middle">CLK Gen 9 · 320 MHz → SPI</text>
+    <rect x="380" y="266" width="200" height="30" rx="5" fill="#f3f0ea" stroke="#999"/><text x="480" y="286" text-anchor="middle">CLK Gen 12 · 8 MHz (FRC) → SCCP</text>
+  </g>
+  <path d="M310,62 L380,31" stroke="#c8102e" fill="none" marker-end="url(#a3)"/><path d="M310,75 L380,73" stroke="#c8102e" fill="none" marker-end="url(#a3)"/>
+  <path d="M310,215 L380,157" stroke="#1f5fbf" fill="none" marker-end="url(#a3)"/><path d="M310,215 L380,199" stroke="#1f5fbf" fill="none" marker-end="url(#a3)"/><path d="M310,220 L380,241" stroke="#1f5fbf" fill="none" marker-end="url(#a3)"/>
+  <path d="M110,165 C200,290 300,285 380,281" stroke="#999" fill="none" marker-end="url(#a3)"/>
+  <rect x="610" y="14" width="140" height="76" rx="6" fill="#fff" stroke="#1f2430"/><text x="680" y="38" text-anchor="middle" font-weight="700">Peripheral bus</text><text x="680" y="58" text-anchor="middle">Fosc / 2 = 100 MHz</text><text x="680" y="76" text-anchor="middle">Timer1, I2C</text>
+  <path d="M580,31 L610,40" stroke="#626b7a" fill="none" marker-end="url(#a3)"/>
+</svg>
+<figcaption>รูป 3-1 เส้นทาง clock ตามค่ามาตรฐานของทีม</figcaption>
+</figure>
+<table>
+  <caption>ตาราง 3-1 Clock Generator ที่ใช้ในเล่มนี้</caption>
+  <tr><th>CLK Gen</th><th>แหล่ง</th><th>ความถี่</th><th>ใช้กับ</th></tr>
+  <tr class="hl"><td>1</td><td>PLL1 VCO Div</td><td class="m">200 MHz</td><td>CPU (Fosc)</td></tr>
+  <tr><td>5</td><td>PLL1 Out</td><td class="m">400 MHz</td><td>PWM (บทที่ 9)</td></tr>
+  <tr><td>6</td><td>PLL2 VCO Div</td><td class="m">320 MHz</td><td>ADC (บทที่ 8)</td></tr>
+  <tr><td>8</td><td>PLL2 VCO Div</td><td class="m">320 MHz</td><td>UART (บทที่ 7)</td></tr>
+  <tr><td>9</td><td>PLL2 VCO Div</td><td class="m">320 MHz</td><td>SPI (บทที่ 10)</td></tr>
+  <tr><td>12</td><td>FRC</td><td class="m">8 MHz</td><td>SCCP timer (บทที่ 6)</td></tr>
+  <tr><td>—</td><td>Fosc / 2</td><td class="m">100 MHz</td><td>bus มาตรฐาน: Timer1, I2C</td></tr>
+</table>
+<div class="box note"><b>หมายเหตุ</b><p>Project UART รุ่นแรกของทีมใช้ clock 100 MHz กับ UART (BRG 10417 สำหรับ 9600 baud) ส่วน project รุ่นหลังใช้ CLK Gen 8 = 320 MHz (BRG 33333) ทั้งสองแบบใช้ได้ แต่ต้องคำนวณ BRG ให้ตรงกับ clock ที่เลือก</p></div>
+
+<h2 id="mcc"><span class="n">3.5</span>ตั้งค่าใน MCC</h2>
+<ol class="steps">
+<li>เปิด <b>Clock Control</b> ใน MCC</li>
+<li>เปิด <b>Clock Fail Interrupt</b> และ <b>Fail-Safe Clock Monitor</b></li>
+<li>PLL1: Input = FRC, Feedback divider 200, Post divider 4 และ 1, VCO divider 4</li>
+<li>PLL2: Input = FRC, Feedback divider 80, Post divider 4 และ 2, VCO divider 1</li>
+<li>CLK Gen 1 = PLL1 VCO Div · เปิด CLK Gen อื่นเฉพาะที่ peripheral ใช้ (5, 6, 8, 9, 12)</li>
+<li>ทุก generator ที่ใช้: Backup clock = BFRC</li>
+</ol>
+<p>MCC จะสร้าง <code>CLOCK_Initialize()</code> ใน <code>clock.c</code> ซึ่งสลับ CPU ไปใช้ FRC ก่อน ตั้ง PLL รอจน PLL พร้อม (<code>OSCCTRLbits.PLL1RDY</code>) แล้วจึงสลับ CLK Gen 1 ไปใช้ PLL1 ลำดับนี้ป้องกันไม่ให้ CPU ได้ clock เกิน 200 MHz ระหว่างเปลี่ยนค่า</p>
+
+<h2 id="fscm"><span class="n">3.6</span>Fail-Safe Clock Monitor</h2>
+<p>FSCM คอยตรวจว่า clock ที่ generator ใช้อยู่ยังทำงานหรือไม่ ถ้าหยุด จะสลับไปใช้ <b>BFRC</b> อัตโนมัติและสร้าง interrupt <code>_CLKFInterrupt</code> ให้โปรแกรมรู้ตัว ระบบจะทำงานต่อด้วยความเร็วต่ำแทนที่จะค้าง</p>
+<div class="box std"><b>มาตรฐานทีม</b><p>ตั้ง priority ของ Clock Fail interrupt ให้สูงกว่า interrupt ของงาน (ทีมใช้ 7 ส่วนงานอื่นใช้ 1) เพราะ MCC ตั้งทุกตัวเป็น 1 เท่ากัน ถ้า clock เสียระหว่าง ISR อื่นทำงาน โปรแกรมจะยังจัดการเหตุการณ์ได้ทันที</p></div>
+<pre data-lang="c"><code><span class="c-c">/* ใน main.c หลัง SYSTEM_Initialize() */</span>
+<span class="c-k">static</span> <span class="c-k">volatile</span> <span class="c-k">bool</span> s_clock_failed = <span class="c-k">false</span>;
+
+<span class="c-k">static</span> <span class="c-k">void</span> Clock_Fail(<span class="c-k">void</span>)           <span class="c-c">/* ISR context */</span>
+{
+    s_clock_failed = <span class="c-k">true</span>;              <span class="c-c">/* ให้ main loop เข้าสู่โหมดปลอดภัย */</span>
+}
+
+<span class="c-c">/* ... */</span>
+CLOCK_CombinedClockFailCallbackRegister(Clock_Fail);
+IPC1bits.CLKFAILIP = <span class="c-n">7</span>;</code></pre>
+<div class="box warn"><b>ระวัง</b><p>เมื่อสลับไป BFRC ความถี่ทุกอย่างเปลี่ยน baud rate และคาบเวลาจะผิด ในงานกำลังให้ปิด PWM ทันทีที่ได้ flag นี้</p></div>
+
+<h2 id="tips"><span class="n">3.7</span>สรุปและข้อควรระวัง</h2>
+<ul>
+<li>เปลี่ยน clock ของ CPU ต้องทำผ่าน FRC เสมอ ห้ามแก้ค่า PLL ขณะ CPU ใช้ PLL นั้นอยู่</li>
+<li>Configuration bit <code>FWDT_RCLKSEL = BFRC</code> ทำให้ Watchdog ใช้ BFRC ซึ่งไม่ขึ้นกับ PLL</li>
+<li>FRC แม่นยำ ±1 % เพียงพอสำหรับ UART ทั่วไป ถ้าต้องการแม่นกว่านี้ให้ใช้คริสตัล</li>
+</ul>
+
+<h2 id="exercise"><span class="n">3.8</span>แบบฝึกหัด</h2>
+<ol>
+<li>ถ้าตั้ง PLL1 ด้วย M = 150, N2 = 3, N3 = 1, INTDIV = 3 จะได้ VCO, PLL Out และ VCO Div เท่าไร</li>
+<li>ถ้าต้องการให้ CPU ทำงานที่ 100 MHz โดยไม่เปลี่ยน PLL1 ควรตั้ง INTDIV เท่าไร</li>
+<li>เหตุใดจึงไม่ควรให้ Watchdog ใช้ clock จาก PLL</li>
+</ol>
+
+<div class="pager"><a href="ch02-tools.html"><small>← ก่อนหน้า</small>บทที่ 2 เครื่องมือ บอร์ด และ Project แรก</a><a class="nx" href="ch04-gpio.html"><small>ถัดไป →</small>บทที่ 4 GPIO และ Peripheral Pin Select</a></div>
+<div class="foot">คู่มือ dsPIC33AK128MC106 · ฉบับที่ 1 (ธันวาคม 2569) · อ้างอิง Data Sheet DS70005539C, XC-DSC v4.00.00, MCC Melody 5.7.1</div>
+</main></div>
+</body></html>

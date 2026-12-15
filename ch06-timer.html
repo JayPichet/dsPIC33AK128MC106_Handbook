@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Timer1 และ SCCP — คู่มือ dsPIC33AK128MC106</title><link rel="stylesheet" href="assets/book.css"></head>
+<body>
+<div class="topbar"><div class="in"><a class="brand" href="index.html"><i>DSC</i>คู่มือ dsPIC33AK128MC106</a><span class="sp"></span><a class="nav" href="ch05-interrupt.html">← ก่อนหน้า</a><a class="nav" href="ch07-uart.html">ถัดไป →</a></div></div>
+<div class="wrap"><nav class="toc"><h4>สารบัญ</h4><ol><li><a href="index.html">หน้าแรก · สารบัญ</a></li><li><a href="ch01-overview.html">1. รู้จัก dsPIC33AK128MC106</a></li><li><a href="ch02-tools.html">2. เครื่องมือ บอร์ด และ Project แรก</a></li><li><a href="ch03-clock.html">3. ระบบ Clock</a></li><li><a href="ch04-gpio.html">4. GPIO และ Peripheral Pin Select</a></li><li><a href="ch05-interrupt.html">5. Interrupt</a></li><li><a href="ch06-timer.html" class="cur">6. Timer1 และ SCCP</a><div class="sec"><a href="#timers">Timer ในชิป</a><a href="#t1">Timer1</a><a href="#scheduler">งานหลายรอบเวลาจาก tick เดียว</a><a href="#sccp">SCCP ในโหมด Timer</a><a href="#choose">เลือก Timer ไหนดี</a><a href="#exercise">แบบฝึกหัด</a></div></li><li><a href="ch07-uart.html">7. UART และ printf</a></li><li><a href="ch08-adc.html">8. ADC 12-bit 40 Msps</a></li><li><a href="ch09-pwm.html">9. PWM ความละเอียดสูง</a></li><li><a href="ch10-spi.html">10. SPI และจอ TFT ILI9341</a></li><li><a href="ch11-i2c.html">11. I2C</a></li><li><a href="ch12-safety.html">12. Safety, Reset และมาตรฐานการเขียนโค้ด</a></li><li><a href="appx-a-board.html">ก — แผนผังขาบอร์ด Curiosity</a></li><li><a href="appx-b-reference.html">ข — สูตร ค่า Register และคำศัพท์</a></li></ol></nav>
+<main class="page">
+<header class="chap-head"><span class="big">6</span><div class="chap-no">บทที่ 6</div><h1>Timer1 และ SCCP</h1><p class="lead">คาบเวลา, tick 1 ms, งานตามรอบเวลา</p></header><div class="goals"><b>เมื่ออ่านบทนี้จบ คุณจะ</b><ul>
+<li>คำนวณค่า period register ของ Timer1 และ SCCP ได้เอง</li>
+<li>ใช้ Timer1 เป็น tick 1 ms ของทั้งระบบ</li>
+<li>จัดงานหลายอย่างที่มีรอบเวลาต่างกันจาก tick เดียว</li>
+<li>รู้ว่าเมื่อใดควรใช้ SCCP แทน Timer1</li></ul></div>
+
+<h2 id="timers"><span class="n">6.1</span>Timer ในชิป</h2>
+<table>
+  <tr><th>Timer</th><th>จำนวน</th><th>ขนาด</th><th>clock ที่ทีมใช้</th><th>เหมาะกับ</th></tr>
+  <tr><td>Timer1</td><td>1</td><td>32-bit</td><td>bus มาตรฐาน 100 MHz</td><td>tick หลักของระบบ (1 ms)</td></tr>
+  <tr><td>SCCP1–SCCP4</td><td>4</td><td>16-bit × 2 หรือ 32-bit</td><td>CLK Gen 12 = 8 MHz ÷ 64</td><td>งานรอบช้า, input capture, output compare, PWM ขาเดียว</td></tr>
+</table>
+<p>Timer นับขึ้นทีละ 1 ทุก clock จนเท่ากับค่า period register แล้วกลับเป็น 0 พร้อมสร้าง interrupt ดังนั้นคาบเวลาคือ <b>(period + 1) รอบของ clock</b></p>
+
+<h2 id="t1"><span class="n">6.2</span>Timer1</h2>
+<div class="formula"><span class="lbl">สูตร 6-1 Timer1 (clock 100 MHz, prescaler 1:1)</span>
+PR1 = T × 100 MHz − 1<br>
+1 ms → PR1 = 100,000 − 1 = 99,999 (0x1869F) · 5 ms → 499,999 · 1 s → 99,999,999</div>
+<table>
+  <tr><th>ช่องใน MCC</th><th>ค่า</th></tr>
+  <tr><td>Timer PLIB Selector</td><td>TMR1</td></tr>
+  <tr><td>Clock Source</td><td>Standard Speed Peripheral Clock (100 MHz)</td></tr>
+  <tr><td>Prescaler</td><td>1:1</td></tr>
+  <tr><td>Requested Timer Period</td><td>1 ms</td></tr>
+  <tr><td>Timer Interrupt</td><td>Enable</td></tr>
+</table>
+<pre data-file="tmr1.c — TMR1_Initialize() ที่ MCC สร้าง" data-lang="c"><code>T1CON = <span class="c-n">0x0UL</span>;              <span class="c-c">/* TCS = standard peripheral clock, TCKPS 1:1, ON = 0 */</span>
+TMR1  = <span class="c-n">0x0UL</span>;
+PR1   = <span class="c-n">0x1869FUL</span>;          <span class="c-c">/* Period 1 ms; Frequency 100,000,000 Hz; PR 99999 */</span>
+IFS1bits.T1IF = <span class="c-n">0</span>;
+IEC1bits.T1IE = <span class="c-n">1</span>;
+TMR1_Start();               <span class="c-c">/* T1CONbits.ON = 1 */</span></code></pre>
+<p>ฟังก์ชันที่ใช้บ่อย: <code>TMR1_Start()</code>, <code>TMR1_Stop()</code>, <code>TMR1_PeriodSet(count)</code>, <code>TMR1_CounterGet()</code>, <code>TMR1_TimeoutCallbackRegister(fn)</code></p>
+
+<h2 id="scheduler"><span class="n">6.3</span>งานหลายรอบเวลาจาก tick เดียว</h2>
+<p>แทนที่จะใช้ timer หลายตัว ให้ Timer1 สร้าง tick 1 ms ตัวเดียว แล้วนับรอบของแต่ละงานจาก tick นั้น วิธีนี้ประหยัด timer และทำให้ลำดับงานคาดเดาได้</p>
+<pre data-file="main.c — scheduler แบบง่าย" data-lang="c"><code><span class="c-p">#define TASK_10MS_PERIOD_MS    10U</span>
+<span class="c-p">#define TASK_250MS_PERIOD_MS  250U</span>
+<span class="c-p">#define TASK_1S_PERIOD_MS    1000U</span>
+
+<span class="c-k">static</span> <span class="c-k">volatile</span> <span class="c-k">bool</span> s_due_10ms  = <span class="c-k">false</span>;
+<span class="c-k">static</span> <span class="c-k">volatile</span> <span class="c-k">bool</span> s_due_250ms = <span class="c-k">false</span>;
+<span class="c-k">static</span> <span class="c-k">volatile</span> <span class="c-k">bool</span> s_due_1s    = <span class="c-k">false</span>;
+
+<span class="c-k">static</span> <span class="c-k">void</span> Tmr1_1mS_Tick(<span class="c-k">void</span>)                 <span class="c-c">/* ISR */</span>
+{
+    <span class="c-k">static</span> <span class="c-k">uint32_t</span> c10 = <span class="c-n">0U</span>, c250 = <span class="c-n">0U</span>, c1s = <span class="c-n">0U</span>;
+
+    <span class="c-k">if</span> (++c10  &gt;= TASK_10MS_PERIOD_MS)  { c10  = <span class="c-n">0U</span>; s_due_10ms  = <span class="c-k">true</span>; }
+    <span class="c-k">if</span> (++c250 &gt;= TASK_250MS_PERIOD_MS) { c250 = <span class="c-n">0U</span>; s_due_250ms = <span class="c-k">true</span>; }
+    <span class="c-k">if</span> (++c1s  &gt;= TASK_1S_PERIOD_MS)    { c1s  = <span class="c-n">0U</span>; s_due_1s    = <span class="c-k">true</span>; }
+}
+
+<span class="c-k">int</span> main(<span class="c-k">void</span>)
+{
+    SYSTEM_Initialize();
+    TMR1_TimeoutCallbackRegister(Tmr1_1mS_Tick);
+
+    <span class="c-k">while</span> (<span class="c-n">1</span>)
+    {
+        <span class="c-k">if</span> (s_due_10ms)  { s_due_10ms  = <span class="c-k">false</span>; Buttons_Task(); }
+        <span class="c-k">if</span> (s_due_250ms) { s_due_250ms = <span class="c-k">false</span>; Display_Task(); }
+        <span class="c-k">if</span> (s_due_1s)    { s_due_1s    = <span class="c-k">false</span>; Report_Task();  }
+    }
+}</code></pre>
+<div class="box tip"><b>เคล็ดลับ</b><p>ต้องการจับเวลาช่วงสั้น ๆ (timeout) ให้เก็บค่า <code>g_tick_ms</code> ตอนเริ่ม แล้วเทียบ <code>(g_tick_ms - start) &gt;= TIMEOUT_MS</code> การลบแบบ unsigned แบบนี้ยังถูกต้องแม้ตัวนับวนกลับเป็น 0 (ทุก ~49.7 วันสำหรับ 32-bit)</p></div>
+
+<h2 id="sccp"><span class="n">6.4</span>SCCP ในโหมด Timer</h2>
+<p>SCCP (Single Capture/Compare/PWM) ใช้เป็น timer ได้ ทีมใช้กับงานที่มีรอบช้า เช่น 250 ms เพื่อแยกจาก tick หลัก และใช้ CLK Gen 12 (FRC 8 MHz) ที่ไม่ขึ้นกับ PLL</p>
+<div class="formula"><span class="lbl">สูตร 6-2 SCCP timer (CLK Gen 12 = 8 MHz, prescaler 1:64 → 125 kHz, 1 tick = 8 µs)</span>
+CCPxPR = T × 125 kHz − 1<br>
+250 ms → CCPxPR = 31,250 − 1 = 31,249 (0x7A11)<br>
+16-bit นับได้สูงสุด 65,536 tick ≈ 524 ms · นานกว่านี้ต้องเปิดโหมด 32-bit (bit T32 ใน CCPxCON1)</div>
+<table>
+  <tr><th>ช่องใน MCC</th><th>ค่า</th></tr>
+  <tr><td>PLIB</td><td>SCCP1 (หรือ 2–4)</td></tr>
+  <tr><td>Clock Source</td><td>CLK Gen 12 (FRC 8 MHz)</td></tr>
+  <tr><td>Prescaler</td><td>1:64</td></tr>
+  <tr><td>Requested Period</td><td>250 ms</td></tr>
+</table>
+<pre data-lang="c"><code>CCP1CON1 = <span class="c-n">0x1C0UL</span>;     <span class="c-c">/* CLKSEL = CLK Gen 12, TMRPS = 1:64, 16-bit timer */</span>
+CCP1PR   = <span class="c-n">0x7A11UL</span>;    <span class="c-c">/* 31249 -&gt; 250 ms */</span>
+<span class="c-c">/* callback: SCCP1_Timer_TimeoutCallbackRegister(fn) -&gt; ISR _CCT1Interrupt */</span></code></pre>
+
+<h2 id="choose"><span class="n">6.5</span>เลือก Timer ไหนดี</h2>
+<ul>
+<li><b>Timer1</b> — tick หลักของระบบ ความละเอียด 10 ns, คาบยาวสุด ~42.9 วินาทีที่ 1:1</li>
+<li><b>SCCP</b> — งานรอบช้าที่ต้องการ interrupt แยก, การวัดความกว้างพัลส์ (input capture), สร้างสัญญาณเวลา (output compare) หรือ PWM ขาเดียว</li>
+<li><b>PWM generator</b> (บทที่ 9) — สัญญาณขับกำลังที่ต้องการ dead time และความละเอียดสูง</li>
+</ul>
+<div class="box std"><b>มาตรฐานทีม</b><p>ใช้ Timer1 1 ms เป็น tick เดียวของระบบ, นับรอบด้วย <code>&gt;=</code> และ macro ที่มีหน่วย, งานที่ใช้เวลานานทำใน main loop ผ่าน flag เท่านั้น</p></div>
+
+<h2 id="exercise"><span class="n">6.6</span>แบบฝึกหัด</h2>
+<ol>
+<li>คำนวณ PR1 สำหรับคาบ 2 ms และ 100 µs</li>
+<li>คำนวณ CCP1PR สำหรับ 100 ms และบอกว่าต้องใช้โหมด 32-bit หรือไม่ ถ้าต้องการ 1 วินาทีล่ะ</li>
+<li>แก้ scheduler ในหัวข้อ 6.3 ให้มีงาน 50 ms เพิ่ม และอธิบายว่าถ้างานใน main loop ใช้เวลานานกว่า 10 ms จะเกิดอะไรกับงาน 10 ms</li>
+</ol>
+
+<div class="pager"><a href="ch05-interrupt.html"><small>← ก่อนหน้า</small>บทที่ 5 Interrupt</a><a class="nx" href="ch07-uart.html"><small>ถัดไป →</small>บทที่ 7 UART และ printf</a></div>
+<div class="foot">คู่มือ dsPIC33AK128MC106 · ฉบับที่ 1 (ธันวาคม 2569) · อ้างอิง Data Sheet DS70005539C, XC-DSC v4.00.00, MCC Melody 5.7.1</div>
+</main></div>
+</body></html>

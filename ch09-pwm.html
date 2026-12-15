@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PWM ความละเอียดสูง — คู่มือ dsPIC33AK128MC106</title><link rel="stylesheet" href="assets/book.css"></head>
+<body>
+<div class="topbar"><div class="in"><a class="brand" href="index.html"><i>DSC</i>คู่มือ dsPIC33AK128MC106</a><span class="sp"></span><a class="nav" href="ch08-adc.html">← ก่อนหน้า</a><a class="nav" href="ch10-spi.html">ถัดไป →</a></div></div>
+<div class="wrap"><nav class="toc"><h4>สารบัญ</h4><ol><li><a href="index.html">หน้าแรก · สารบัญ</a></li><li><a href="ch01-overview.html">1. รู้จัก dsPIC33AK128MC106</a></li><li><a href="ch02-tools.html">2. เครื่องมือ บอร์ด และ Project แรก</a></li><li><a href="ch03-clock.html">3. ระบบ Clock</a></li><li><a href="ch04-gpio.html">4. GPIO และ Peripheral Pin Select</a></li><li><a href="ch05-interrupt.html">5. Interrupt</a></li><li><a href="ch06-timer.html">6. Timer1 และ SCCP</a></li><li><a href="ch07-uart.html">7. UART และ printf</a></li><li><a href="ch08-adc.html">8. ADC 12-bit 40 Msps</a></li><li><a href="ch09-pwm.html" class="cur">9. PWM ความละเอียดสูง</a><div class="sec"><a href="#basics">พื้นฐาน PWM</a><a href="#module">โมดูล PWM ของ dsPIC33AK</a><a href="#formula">สูตรคำนวณ</a><a href="#mcc">ตั้งค่าใน MCC (project PWM ของทีม)</a><a href="#update">เปลี่ยน duty และคาบระหว่างทำงาน</a><a href="#safety">ความปลอดภัยของงานกำลัง</a><a href="#exercise">แบบฝึกหัด</a></div></li><li><a href="ch10-spi.html">10. SPI และจอ TFT ILI9341</a></li><li><a href="ch11-i2c.html">11. I2C</a></li><li><a href="ch12-safety.html">12. Safety, Reset และมาตรฐานการเขียนโค้ด</a></li><li><a href="appx-a-board.html">ก — แผนผังขาบอร์ด Curiosity</a></li><li><a href="appx-b-reference.html">ข — สูตร ค่า Register และคำศัพท์</a></li></ol></nav>
+<main class="page">
+<header class="chap-head"><span class="big">9</span><div class="chap-no">บทที่ 9</div><h1>PWM ความละเอียดสูง</h1><p class="lead">คาบ, duty, dead time, complementary</p></header><div class="goals"><b>เมื่ออ่านบทนี้จบ คุณจะ</b><ul>
+<li>เข้าใจคาบ, duty cycle, dead time และโหมด complementary</li>
+<li>คำนวณค่า PGxPER, PGxDC, PGxDT ได้จากสูตรใน datasheet</li>
+<li>สร้าง PWM 100 kHz และปรับ duty จาก potentiometer</li>
+<li>รู้วิธีเปลี่ยนค่าระหว่างทำงานอย่างปลอดภัย</li></ul></div>
+
+<h2 id="basics"><span class="n">9.1</span>พื้นฐาน PWM</h2>
+<p>PWM (Pulse Width Modulation) คือสัญญาณสี่เหลี่ยมที่มีความถี่คงที่ แต่ปรับสัดส่วนเวลาที่เป็น High ได้ สัดส่วนนี้เรียกว่า <b>duty cycle</b> เมื่อผ่านวงจรกรองหรือโหลดที่มีความเฉื่อย (เช่น ขดลวดมอเตอร์) จะได้ค่าเฉลี่ยตาม duty ใช้ควบคุมความเร็วมอเตอร์ แรงดันขาออกของ DC-DC และความสว่างของ LED</p>
+<figure>
+<svg viewBox="0 0 720 210" xmlns="http://www.w3.org/2000/svg" font-family="BookSans,sans-serif" font-size="12.5">
+  <text x="20" y="52" font-weight="700">PWMxH</text>
+  <path d="M80,70 L80,30 L230,30 L230,70 L380,70 L380,30 L530,30 L530,70 L680,70" stroke="#c8102e" stroke-width="2.5" fill="none"/>
+  <text x="20" y="132" font-weight="700">PWMxL</text>
+  <path d="M80,150 L250,150 L250,110 L360,110 L360,150 L550,150 L550,110 L660,110 L660,150 L680,150" stroke="#1f5fbf" stroke-width="2.5" fill="none"/>
+  <path d="M230,165 L230,180 M250,165 L250,180" stroke="#626b7a"/><text x="240" y="196" text-anchor="middle" fill="#626b7a">DTL</text>
+  <path d="M360,165 L360,180 M380,165 L380,180" stroke="#626b7a"/><text x="370" y="196" text-anchor="middle" fill="#626b7a">DTH</text>
+  <path d="M80,12 L380,12" stroke="#1f2430" marker-start="url(#l9)" marker-end="url(#r9)"/><text x="230" y="9" text-anchor="middle">คาบ = 1 / F<tspan font-size="9">PWM</tspan></text>
+  <path d="M80,90 L230,90" stroke="#c8102e" stroke-dasharray="4 3"/><text x="155" y="86" text-anchor="middle" fill="#c8102e">duty</text>
+  <defs><marker id="r9" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#1f2430"/></marker>
+  <marker id="l9" markerWidth="8" markerHeight="8" refX="1" refY="4" orient="auto"><path d="M8,0 L0,4 L8,8 z" fill="#1f2430"/></marker></defs>
+</svg>
+<figcaption>รูป 9-1 สัญญาณ complementary: L เป็นตรงข้ามกับ H และมีช่วง dead time ที่ทั้งสองขาเป็น Low</figcaption>
+</figure>
+<p>ในวงจร half-bridge สวิตช์ด้านบน (H) และด้านล่าง (L) ห้ามนำกระแสพร้อมกัน ไม่อย่างนั้นจะลัดวงจรแหล่งจ่าย (shoot-through) <b>dead time</b> คือช่วงที่บังคับให้ทั้งสองขาดับก่อนสลับ</p>
+
+<h2 id="module"><span class="n">9.2</span>โมดูล PWM ของ dsPIC33AK</h2>
+<ul>
+<li><b>4 PWM generator</b> แต่ละตัวมีขา H และ L (รวม 8 ขา)</li>
+<li>clock จาก CLK Gen 5 = <b>400 MHz</b> ความละเอียด <b>2.5 ns</b></li>
+<li>โหมด: independent edge, center-aligned, variable phase ฯลฯ · ขาออก: complementary, independent, push-pull</li>
+<li>มี dead time แยกขอบขึ้น/ลง, fault และ current-limit input (PCI), leading-edge blanking, trigger ADC ได้ 3 จุดต่อรอบ</li>
+</ul>
+<table>
+  <caption>ตาราง 9-1 ขา PWM บนบอร์ด Curiosity</caption>
+  <tr><th>Generator</th><th>H</th><th>L</th><th>ชนกับ</th></tr>
+  <tr><td>PWM1</td><td class="m">RD2</td><td class="m">RD3</td><td>LED_B (RD2), UART RX (RD3)</td></tr>
+  <tr><td>PWM2</td><td class="m">RD0</td><td class="m">RD1</td><td>LED_G (RD0), UART TX (RD1)</td></tr>
+  <tr class="hl"><td>PWM3</td><td class="m">RC3</td><td class="m">RC4</td><td>LED0, LED1 (ดูสัญญาณด้วย LED ได้)</td></tr>
+  <tr><td>PWM4</td><td class="m">RC2</td><td class="m">RC5</td><td>LED_R, LED2</td></tr>
+</table>
+
+<h2 id="formula"><span class="n">9.3</span>สูตรคำนวณ</h2>
+<p>register ของ PWM นับเป็นหน่วย 1/16 ของ clock (ค่า 16 = 1 clock = 2.5 ns ที่ 400 MHz) ใน MCC bit ล่าง 4 bit จะถูกปัดเป็น 0 จึงได้ความละเอียด 2.5 ns</p>
+<div class="formula"><span class="lbl">สูตร 9-1 ถึง 9-3 โหมด edge-aligned (Data Sheet Equation 14-1, 14-2) · F<sub>PG</sub> = 400 MHz</span>
+PGxPER = 16 × F<sub>PG</sub> / F<sub>PWM</sub> − 16<br>
+PGxDC &nbsp;= (PGxPER + 16) × duty<br>
+PGxDT &nbsp;= 16 × F<sub>PG</sub> × dead time<br>
+<br>
+ตัวอย่าง 100 kHz: PGxPER = 64,000 − 16 = <b>63,984</b> · duty 50 % → PGxDC = <b>32,000</b><br>
+dead time 0.5 µs → <b>3,200</b> · 0.2 µs → <b>1,280</b></div>
+<div class="box note"><b>หมายเหตุ</b><p>โหมด center-aligned ใช้ 8 × F<sub>PG</sub> แทน 16 × F<sub>PG</sub> (นับขึ้นและลงในหนึ่งรอบ) ดู Equation 14-1 ใน datasheet</p></div>
+
+<h2 id="mcc"><span class="n">9.4</span>ตั้งค่าใน MCC (project PWM ของทีม)</h2>
+<table>
+  <tr><th>ช่อง</th><th>ค่า</th></tr>
+  <tr><td>Clock</td><td>CLK Gen 5 = 400 MHz</td></tr>
+  <tr><td>Generator</td><td>PWM3 (และ PWM1, PWM4 ตามงาน)</td></tr>
+  <tr><td>Mode / Output</td><td>Independent Edge / Complementary</td></tr>
+  <tr><td>Frequency</td><td>100 kHz</td></tr>
+  <tr><td>Duty</td><td>50 %</td></tr>
+  <tr><td>Dead time High / Low</td><td>0.5 µs / 0.2 µs</td></tr>
+  <tr><td>Output pins</td><td>PWM3H = RC3, PWM3L = RC4 (Enable)</td></tr>
+</table>
+<pre data-file="pwm.c — ค่าที่ MCC สร้าง (generator 3)" data-lang="c"><code>PG3CON   = <span class="c-n">0x1000008UL</span>;  <span class="c-c">/* Independent edge, master clock, single trigger, ON = 0 */</span>
+PG3PER   = <span class="c-n">0xF9F0UL</span>;     <span class="c-c">/* 63984 -&gt; 100 kHz */</span>
+PG3DC    = <span class="c-n">0x7D00UL</span>;     <span class="c-c">/* 32000 -&gt; 50 % */</span>
+PG3DT    = <span class="c-n">0xC800500UL</span>;  <span class="c-c">/* DTH = 3200 (0.5 us), DTL = 1280 (0.2 us) */</span>
+PG3EVT   = <span class="c-n">0x8UL</span>;        <span class="c-c">/* UPDTRG = เขียน PG3DC แล้วอัปเดตเอง */</span>
+PG3IOCON = <span class="c-n">0xC0200UL</span>;    <span class="c-c">/* Complementary, PENH = PENL = 1 (ขาออกเปิด) */</span>
+<span class="c-c">/* ... ท้าย PWM_Initialize(): */</span>
+PG3CONbits.ON = <span class="c-n">1</span>;</code></pre>
+<div class="box warn"><b>ระวัง</b><p>ถ้า <code>PENH</code>/<code>PENL</code> ใน PGxIOCON เป็น 0 generator จะทำงานแต่ไม่มีสัญญาณออกขา — project PWM รุ่นแรกของทีม generator 1 อยู่ในสภาพนี้ เพราะขา RD3 ถูกใช้เป็น UART RX ตรวจทุกครั้งว่าเปิดขาออกและขาไม่ชนกับ peripheral อื่น</p></div>
+
+<h2 id="update"><span class="n">9.5</span>เปลี่ยน duty และคาบระหว่างทำงาน</h2>
+<p>register ของ PWM มีบัฟเฟอร์ ค่าใหม่จะถูกนำไปใช้เมื่อมีการ "อัปเดต" ในจังหวะที่กำหนด (ปลายรอบ) เพื่อไม่ให้เกิดพัลส์ผิดรูป</p>
+<ul>
+<li>ในตัวอย่างนี้ <code>UPDTRG</code> ตั้งให้การเขียน <code>PGxDC</code> สั่งอัปเดตอัตโนมัติ — เรียก <code>PWM_DutyCycleSet()</code> ได้เลย</li>
+<li>ถ้าเปลี่ยนคาบหรือค่าอื่น ให้เรียก <code>PWM_SoftwareUpdateRequest(gen)</code> หลังเขียนครบทุกค่า</li>
+</ul>
+<pre data-file="main.c — ปรับ duty จาก POT" data-lang="c"><code><span class="c-p">#define PWM_PER_COUNTS   63984UL                 /* 100 kHz */</span>
+<span class="c-p">#define PWM_FULL_COUNTS  (PWM_PER_COUNTS + 16UL)  /* 64000 = 100 % */</span>
+<span class="c-p">#define PWM_MIN_COUNTS   640UL                    /*  1 % */</span>
+<span class="c-p">#define PWM_MAX_COUNTS   (PWM_FULL_COUNTS - 640UL)/* 99 % */</span>
+
+<span class="c-k">static</span> <span class="c-k">void</span> Pwm_SetFromAdc(<span class="c-k">uint16_t</span> raw)          <span class="c-c">/* เรียกจาก main loop */</span>
+{
+    <span class="c-k">uint32_t</span> dc = ((<span class="c-k">uint32_t</span>)raw * PWM_FULL_COUNTS) / <span class="c-n">4095UL</span>;
+
+    <span class="c-k">if</span> (dc &lt; PWM_MIN_COUNTS) { dc = PWM_MIN_COUNTS; }
+    <span class="c-k">if</span> (dc &gt; PWM_MAX_COUNTS) { dc = PWM_MAX_COUNTS; }
+    PWM_DutyCycleSet(PWM_GENERATOR_3, dc);        <span class="c-c">/* driver ปัด 4 bit ล่างให้ */</span>
+}</code></pre>
+<div class="box std"><b>มาตรฐานทีม</b><p>จำกัด duty ต่ำสุด/สูงสุดเสมอ (clamp) และคำนวณด้วยจำนวนเต็มหรือ <code>float</code> ที่ชัดเจน project PWM รุ่นแรกใช้ตัวคูณ 15.625 ตรง ๆ กับค่า ADC ซึ่งได้ duty ถึง 100 % เมื่อ POT สุด ในวงจรจริงที่ใช้ bootstrap gate driver duty 100 % จะทำให้ขาด้านบนดับ</p></div>
+
+<h2 id="safety"><span class="n">9.6</span>ความปลอดภัยของงานกำลัง</h2>
+<ul>
+<li>ตั้ง dead time ให้มากกว่าเวลาปิดของสวิตช์รวมกับ delay ของ gate driver</li>
+<li>ใช้ fault input (PCI) ต่อกับวงจรตรวจกระแสเกิน — hardware จะปิด PWM ภายใน ns โดยไม่ต้องรอซอฟต์แวร์</li>
+<li>เมื่อ clock fail (บทที่ 3) หรือเกิด trap ให้ปิด PWM ทันที</li>
+<li>ก่อนต่อกับวงจรกำลังจริง ให้ตรวจสัญญาณด้วย oscilloscope ทั้งสองขาพร้อมกัน</li>
+</ul>
+
+<h2 id="exercise"><span class="n">9.7</span>แบบฝึกหัด</h2>
+<ol>
+<li>คำนวณ PGxPER สำหรับ 20 kHz และ 250 kHz พร้อมจำนวนระดับ duty ที่ได้ (ความละเอียดเป็น bit)</li>
+<li>ถ้าต้องการ dead time 150 ns ต้องเขียน DTH/DTL เท่าไร</li>
+<li>driver เขียน PGxPER ด้วย mask <code>0x000FFFF0</code> (20 bit) ความถี่ PWM ต่ำสุดที่ได้จาก clock 400 MHz คือเท่าไร</li>
+<li>ตั้ง PWM3 ที่ 10 kHz แล้วหมุน POT ดู LED0 (PWM3H) และ LED1 (PWM3L) อธิบายว่าทำไมความสว่างของสองดวงเปลี่ยนสวนทางกัน</li>
+</ol>
+
+<div class="pager"><a href="ch08-adc.html"><small>← ก่อนหน้า</small>บทที่ 8 ADC 12-bit 40 Msps</a><a class="nx" href="ch10-spi.html"><small>ถัดไป →</small>บทที่ 10 SPI และจอ TFT ILI9341</a></div>
+<div class="foot">คู่มือ dsPIC33AK128MC106 · ฉบับที่ 1 (ธันวาคม 2569) · อ้างอิง Data Sheet DS70005539C, XC-DSC v4.00.00, MCC Melody 5.7.1</div>
+</main></div>
+</body></html>

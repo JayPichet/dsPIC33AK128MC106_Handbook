@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>เครื่องมือ บอร์ด และ Project แรก — คู่มือ dsPIC33AK128MC106</title><link rel="stylesheet" href="assets/book.css"></head>
+<body>
+<div class="topbar"><div class="in"><a class="brand" href="index.html"><i>DSC</i>คู่มือ dsPIC33AK128MC106</a><span class="sp"></span><a class="nav" href="ch01-overview.html">← ก่อนหน้า</a><a class="nav" href="ch03-clock.html">ถัดไป →</a></div></div>
+<div class="wrap"><nav class="toc"><h4>สารบัญ</h4><ol><li><a href="index.html">หน้าแรก · สารบัญ</a></li><li><a href="ch01-overview.html">1. รู้จัก dsPIC33AK128MC106</a></li><li><a href="ch02-tools.html" class="cur">2. เครื่องมือ บอร์ด และ Project แรก</a><div class="sec"><a href="#toolchain">เครื่องมือที่ใช้</a><a href="#board">บอร์ด dsPIC33 Curiosity</a><a href="#newproject">สร้าง project ใหม่</a><a href="#first">โปรแกรมแรก: LED กะพริบ</a><a href="#debug">Build, Program และ Debug</a><a href="#plugin">ทางลัด: plugin ของทีม</a><a href="#exercise">แบบฝึกหัด</a></div></li><li><a href="ch03-clock.html">3. ระบบ Clock</a></li><li><a href="ch04-gpio.html">4. GPIO และ Peripheral Pin Select</a></li><li><a href="ch05-interrupt.html">5. Interrupt</a></li><li><a href="ch06-timer.html">6. Timer1 และ SCCP</a></li><li><a href="ch07-uart.html">7. UART และ printf</a></li><li><a href="ch08-adc.html">8. ADC 12-bit 40 Msps</a></li><li><a href="ch09-pwm.html">9. PWM ความละเอียดสูง</a></li><li><a href="ch10-spi.html">10. SPI และจอ TFT ILI9341</a></li><li><a href="ch11-i2c.html">11. I2C</a></li><li><a href="ch12-safety.html">12. Safety, Reset และมาตรฐานการเขียนโค้ด</a></li><li><a href="appx-a-board.html">ก — แผนผังขาบอร์ด Curiosity</a></li><li><a href="appx-b-reference.html">ข — สูตร ค่า Register และคำศัพท์</a></li></ol></nav>
+<main class="page">
+<header class="chap-head"><span class="big">2</span><div class="chap-no">บทที่ 2</div><h1>เครื่องมือ บอร์ด และ Project แรก</h1><p class="lead">VS Code + MPLAB, XC-DSC, MCC, บอร์ด Curiosity, ไฟกะพริบ</p></header><div class="goals"><b>เมื่ออ่านบทนี้จบ คุณจะ</b><ul>
+<li>ติดตั้งเครื่องมือที่ต้องใช้ครบชุด</li>
+<li>รู้จักบอร์ด Curiosity และ DIM ว่าต่อกับอะไรบ้าง</li>
+<li>สร้าง project ใน VS Code, ตั้งค่าด้วย MCC, build และโปรแกรมลงบอร์ดได้</li>
+<li>ทำโปรแกรมแรก: LED กะพริบทุก 1 วินาทีด้วย Timer1</li></ul></div>
+
+<h2 id="toolchain"><span class="n">2.1</span>เครื่องมือที่ใช้</h2>
+<table>
+  <tr><th>เครื่องมือ</th><th>หน้าที่</th></tr>
+  <tr><td>Visual Studio Code</td><td>โปรแกรมแก้ไขโค้ด</td></tr>
+  <tr><td>MPLAB Extensions (MPLAB, Platform for MPLAB, CMake Runner for MPLAB, Debug Adapter for MPLAB, VSLABX)</td><td>สร้าง project, build ด้วย CMake + Ninja, โปรแกรมและ debug ผ่าน PKOB4, เปิด project ของ MPLAB X</td></tr>
+  <tr><td>MCC for Microchip devices (MCC Melody 5.7.1)</td><td>ตั้งค่า clock, ขา และ peripheral ด้วย GUI แล้วสร้างโค้ด driver ให้</td></tr>
+  <tr><td>MPLAB XC-DSC v4.00.00</td><td>C compiler สำหรับ dsPIC33</td></tr>
+  <tr><td>dsPIC33AK-MC_DFP v1.6.272</td><td>ข้อมูลของชิป (header, linker script) สำหรับ compiler และ debugger</td></tr>
+</table>
+<div class="box tip"><b>เคล็ดลับ</b><p>ติดตั้ง XC-DSC ก่อน แล้วค่อยติดตั้ง MPLAB Extensions ใน VS Code จากนั้นเปิด MPLAB extension ครั้งแรก มันจะค้นหา compiler และให้ดาวน์โหลด DFP ที่ขาด</p></div>
+
+<h2 id="board"><span class="n">2.2</span>บอร์ด dsPIC33 Curiosity</h2>
+<p>ชุดทดลองมีสองส่วน: <b>บอร์ดหลัก EV74H48A</b> ซึ่งมี debugger, USB และอุปกรณ์ทดลอง กับ <b>บอร์ด DIM EV02G02A</b> ซึ่งเป็นบอร์ดเล็กที่มีชิป dsPIC33AK128MC106 เสียบลงบนบอร์ดหลัก</p>
+<table>
+  <caption>ตาราง 2-1 อุปกรณ์บนบอร์ดที่ใช้ในเล่มนี้ (รายละเอียดขาทั้งหมดอยู่ในภาคผนวก ก)</caption>
+  <tr><th>อุปกรณ์</th><th>ขา</th><th>หมายเหตุ</th></tr>
+  <tr><td>PICkit On-Board 4 (PKOB4)</td><td class="m">PGC2/PGD2 = RA1/RA0</td><td>โปรแกรมและ debug ผ่าน USB · ห้ามใช้ RA0/RA1 ทำอย่างอื่น</td></tr>
+  <tr><td>LED0 – LED7</td><td class="m">RC3 – RC10</td><td>active-high (ตั้ง 1 = ติด)</td></tr>
+  <tr><td>LED RGB</td><td class="m">R = RC2, G = RD0, B = RD2</td><td>active-high</td></tr>
+  <tr><td>ปุ่ม S1 / S2 / S3</td><td class="m">RB5 / RB4 / RA6</td><td>active-low (กด = 0) มี pull-up บนบอร์ด</td></tr>
+  <tr><td>Potentiometer</td><td class="m">RA7 (AD1AN6)</td><td>ใช้ทดลอง ADC</td></tr>
+  <tr><td>USB-UART (MCP2221A)</td><td class="m">TX = RD1, RX = RD3</td><td>เปิด serial terminal บน PC ได้</td></tr>
+  <tr><td>mikroBUS A / B, Xplained Pro</td><td>ดูภาคผนวก ก</td><td>ต่อบอร์ดเสริม เช่น จอ TFT</td></tr>
+</table>
+
+<h2 id="newproject"><span class="n">2.3</span>สร้าง project ใหม่</h2>
+<ol class="steps">
+<li><b>New Project</b> — ใน VS Code เปิด MPLAB extension แล้วเลือกสร้าง project ใหม่ ตั้งค่า device <code>dsPIC33AK128MC106</code>, compiler XC-DSC v4.00.00, pack DFP 1.6.272, tool <i>Curiosity/Starter Kits (PKOB4)</i></li>
+<li><b>เปิด MCC</b> — สั่ง MCC จาก Command Palette ระบบจะสร้างโฟลเดอร์ <code>config.mcc</code></li>
+<li><b>ตั้ง Clock</b> — ตามบทที่ 3 (CPU 200 MHz จาก PLL1, เปิด Fail-Safe Clock Monitor และ Clock Fail Interrupt)</li>
+<li><b>Configuration Bits</b> — ตั้ง <code>FWDT_RCLKSEL = BFRC</code> ค่าอื่นใช้ค่าเริ่มต้น</li>
+<li><b>เพิ่ม peripheral</b> — เช่น Timer1 และขา LED ใน Pin Manager</li>
+<li><b>Generate</b> — MCC สร้างโฟลเดอร์ <code>mcc_generated_files</code> และ <code>main.c</code></li>
+<li><b>Build → Program</b> — กด build แล้ว program ลงบอร์ดผ่าน PKOB4</li>
+</ol>
+
+<h3>โครงสร้างโฟลเดอร์ที่ได้</h3>
+<pre><code>Project_Ref_dsPIC33AK/
+├── .vscode/
+│   └── Project_Ref_dsPIC33AK.mplab.json   ← ตั้งค่า device, compiler, tool
+├── config.mcc/
+│   ├── main.c                             ← โค้ดของเรา
+│   └── mcc_generated_files/               ← โค้ดที่ MCC สร้าง (ห้ามแก้)
+│       ├── system/   clock, pins, interrupt, config_bits, traps …
+│       ├── timer/    tmr1.c, sccp2.c …
+│       ├── uart/     uart1.c …
+│       └── adc/ pwm_hs/ spi_host/ i2c_host/
+├── cmake/  _build/  out/                  ← ไฟล์ build (สร้างอัตโนมัติ)
+└── README.md</code></pre>
+<div class="box std"><b>มาตรฐานทีม</b><p>ห้ามแก้ไฟล์ใน <code>mcc_generated_files/</code> เพราะจะถูกเขียนทับเมื่อกด Generate ใหม่ ถ้าต้องเปลี่ยนค่า ให้เปลี่ยนใน MCC หรือเขียนทับในโค้ดของเราหลัง <code>SYSTEM_Initialize()</code> และเขียนเหตุผลไว้ใน comment</p></div>
+
+<h2 id="first"><span class="n">2.4</span>โปรแกรมแรก: LED กะพริบ</h2>
+<p>ตั้งค่าใน MCC ดังนี้</p>
+<table>
+  <tr><th>ส่วน</th><th>ช่อง</th><th>ค่า</th></tr>
+  <tr><td>Pin Manager</td><td>RC2</td><td>Output, Custom Name = <code>LED_R</code></td></tr>
+  <tr><td>Timer</td><td>Timer PLIB Selector</td><td>TMR1</td></tr>
+  <tr><td></td><td>Requested Timer Period</td><td>1 ms</td></tr>
+  <tr><td></td><td>Timer Interrupt</td><td>Enable</td></tr>
+</table>
+<p>MCC จะสร้าง macro <code>LED_R_SetHigh()</code>, <code>LED_R_SetLow()</code>, <code>LED_R_Toggle()</code> ใน <code>pins.h</code> และฟังก์ชัน <code>TMR1_TimeoutCallbackRegister()</code> ใน <code>tmr1.h</code></p>
+<pre data-file="config.mcc/main.c" data-lang="c"><code><span class="c-p">#include &lt;stdint.h&gt;</span>
+<span class="c-p">#include &lt;stdbool.h&gt;</span>
+<span class="c-p">#include "mcc_generated_files/system/system.h"</span>
+<span class="c-p">#include "mcc_generated_files/system/pins.h"</span>
+<span class="c-p">#include "mcc_generated_files/timer/tmr1.h"</span>
+
+<span class="c-p">#define TASK_PERIOD_MS  1000U          /* ทำงานทุก 1000 ms */</span>
+
+<span class="c-k">volatile</span> <span class="c-k">uint32_t</span> g_tick_ms = <span class="c-n">0U</span>;       <span class="c-c">/* เวลาตั้งแต่เปิดเครื่อง (ms) */</span>
+<span class="c-k">static</span> <span class="c-k">volatile</span> <span class="c-k">bool</span> s_tick_1s = <span class="c-k">false</span>; <span class="c-c">/* flag จาก ISR ไป main loop */</span>
+
+<span class="c-c">/* ทำงานใน ISR ของ Timer1 ทุก 1 ms: นับเวลาและตั้ง flag เท่านั้น */</span>
+<span class="c-k">static</span> <span class="c-k">void</span> Tmr1_1mS_Tick(<span class="c-k">void</span>)
+{
+    <span class="c-k">static</span> <span class="c-k">uint32_t</span> s_cnt_ms = <span class="c-n">0U</span>;
+
+    g_tick_ms++;
+    <span class="c-k">if</span> (++s_cnt_ms &gt;= TASK_PERIOD_MS)
+    {
+        s_cnt_ms = <span class="c-n">0U</span>;
+        s_tick_1s = <span class="c-k">true</span>;
+    }
+}
+
+<span class="c-c">/* ทำงานใน main loop */</span>
+<span class="c-k">static</span> <span class="c-k">void</span> App_1S_Task(<span class="c-k">void</span>)
+{
+    LED_R_Toggle();
+}
+
+<span class="c-k">int</span> main(<span class="c-k">void</span>)
+{
+    SYSTEM_Initialize();               <span class="c-c">/* clock, ขา, peripheral, เปิด interrupt */</span>
+    TMR1_TimeoutCallbackRegister(Tmr1_1mS_Tick);
+
+    <span class="c-k">while</span> (<span class="c-n">1</span>)
+    {
+        <span class="c-k">if</span> (s_tick_1s)
+        {
+            s_tick_1s = <span class="c-k">false</span>;
+            App_1S_Task();
+        }
+    }
+}</code></pre>
+<h3>โค้ดนี้ทำงานอย่างไร</h3>
+<ul>
+<li><code>SYSTEM_Initialize()</code> เรียก init ของ clock, ขา และ peripheral ทุกตัวที่ตั้งใน MCC แล้วเปิด interrupt ให้แล้ว ไม่ต้องเรียก <code>INTERRUPT_GlobalEnable()</code> ซ้ำ</li>
+<li>Timer1 สร้าง interrupt ทุก 1 ms แล้ว driver เรียก <code>Tmr1_1mS_Tick()</code> ที่เราลงทะเบียนไว้</li>
+<li>ฟังก์ชันใน ISR ทำงานสั้นที่สุด คือนับและตั้ง flag ส่วนงานจริงทำใน main loop</li>
+</ul>
+<div class="box std"><b>มาตรฐานทีม</b><ul>
+<li>Callback ของ MCC ทำงานใน ISR — ห้ามใช้ <code>printf</code>, ห้าม delay, ห้ามรอ hardware</li>
+<li>ตัวแปรที่ใช้ร่วมระหว่าง ISR กับ main loop ต้องเป็น <code>volatile</code></li>
+<li>ตัวนับรอบใช้ <code>&gt;=</code> กับ macro ที่บอกหน่วย เช่น <code>TASK_PERIOD_MS</code> ไม่เขียนเลข 1000 ลอย ๆ และไม่ใช้ <code>&gt;</code> ซึ่งจะนับเกินไป 1 รอบ</li></ul></div>
+
+<h2 id="debug"><span class="n">2.5</span>Build, Program และ Debug</h2>
+<ul>
+<li><b>Build</b> — ใช้คำสั่ง build ของ MPLAB extension ไฟล์ผลลัพธ์อยู่ที่ <code>out/&lt;ชื่อ project&gt;/default.elf</code> และ <code>.hex</code></li>
+<li><b>Program</b> — เสียบ USB ที่ช่อง PKOB4 แล้วสั่ง program</li>
+<li><b>Debug</b> — สั่ง debug แล้วตั้ง breakpoint ได้ในโค้ด ดูค่าตัวแปรและ register ได้</li>
+</ul>
+<div class="box warn"><b>ระวัง</b><p>ถ้า program ไม่ได้ ให้ตรวจว่าโค้ดไม่ได้เปลี่ยนขา RA0/RA1 (PGD2/PGC2) เป็น output และไม่ได้เปิด code protection ใน Configuration Bits</p></div>
+
+<h2 id="plugin"><span class="n">2.6</span>ทางลัด: plugin ของทีม</h2>
+<p>ทีม R&amp;D มี plugin <b>JAY_MCHP_dsPIC33AK-mcc</b> สำหรับ Claude ที่ใช้คำสั่งตั้งค่า GPIO, Timer1, SCCP1, UART, ADC, SPI และ I2C แล้วสร้าง project สำหรับ VS Code ให้ครบชุดโดยไม่ต้องเปิด MCC ค่าที่ได้ตรงกับที่ MCC สร้าง เหมาะกับการเริ่ม project ใหม่อย่างรวดเร็ว แต่ควรเข้าใจเนื้อหาในเล่มนี้ก่อน เพื่อให้แก้ปัญหาได้เมื่อค่าไม่เป็นไปตามที่คาด</p>
+
+<h2 id="exercise"><span class="n">2.7</span>แบบฝึกหัด</h2>
+<ol>
+<li>แก้โปรแกรมให้ LED_R กะพริบทุก 250 ms โดยแก้ macro เพียงจุดเดียว</li>
+<li>เพิ่ม LED0 (RC3) ให้กะพริบสลับกับ LED_R</li>
+<li>ทำไมจึงไม่ควรเรียก <code>LED_R_Toggle()</code> ตรง ๆ ใน <code>Tmr1_1mS_Tick()</code> ทุก 1000 รอบ แม้จะทำงานได้</li>
+</ol>
+
+<div class="pager"><a href="ch01-overview.html"><small>← ก่อนหน้า</small>บทที่ 1 รู้จัก dsPIC33AK128MC106</a><a class="nx" href="ch03-clock.html"><small>ถัดไป →</small>บทที่ 3 ระบบ Clock</a></div>
+<div class="foot">คู่มือ dsPIC33AK128MC106 · ฉบับที่ 1 (ธันวาคม 2569) · อ้างอิง Data Sheet DS70005539C, XC-DSC v4.00.00, MCC Melody 5.7.1</div>
+</main></div>
+</body></html>
