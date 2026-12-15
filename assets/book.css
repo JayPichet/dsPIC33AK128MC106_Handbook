@@ -1,0 +1,147 @@
+/* คู่มือ dsPIC33AK128MC106 — book stylesheet */
+@font-face{font-family:"BookSans";src:url("fonts/noto-sans-thai-thai-400-normal.woff2") format("woff2");font-weight:400;unicode-range:U+0E00-0E7F}
+@font-face{font-family:"BookSans";src:url("fonts/noto-sans-thai-thai-600-normal.woff2") format("woff2");font-weight:500 600;unicode-range:U+0E00-0E7F}
+@font-face{font-family:"BookSans";src:url("fonts/noto-sans-thai-thai-700-normal.woff2") format("woff2");font-weight:700;unicode-range:U+0E00-0E7F}
+@font-face{font-family:"BookSans";src:url("fonts/inter-latin-400-normal.woff2") format("woff2");font-weight:400}
+@font-face{font-family:"BookSans";src:url("fonts/inter-latin-600-normal.woff2") format("woff2");font-weight:500 600}
+@font-face{font-family:"BookSans";src:url("fonts/inter-latin-700-normal.woff2") format("woff2");font-weight:700}
+@font-face{font-family:"BookSerif";src:url("fonts/noto-serif-thai-thai-400-normal.woff2") format("woff2");font-weight:400;unicode-range:U+0E00-0E7F}
+@font-face{font-family:"BookSerif";src:url("fonts/noto-serif-thai-thai-700-normal.woff2") format("woff2");font-weight:600 700;unicode-range:U+0E00-0E7F}
+@font-face{font-family:"BookMono";src:url("fonts/jetbrains-mono-latin-400-normal.woff2") format("woff2");font-weight:400}
+@font-face{font-family:"BookMono";src:url("fonts/jetbrains-mono-latin-600-normal.woff2") format("woff2");font-weight:600 700}
+
+:root{
+  --red:#c8102e; --red-d:#9b0c23; --red-l:#fbeef0; --red-b:#efc2c9;
+  --ink:#1f2430; --mut:#626b7a; --line:#dde2ea; --paper:#fffdf9; --bg:#f3f1ec;
+  --code-bg:#1e2430; --code-ink:#e6e9ef; --blue:#1f5fbf; --blue-l:#edf3fd; --green:#167a4a; --green-l:#eaf6ef;
+  --amber:#a35c00; --amber-l:#fff5e5;
+  --sans:"BookSans","Leelawadee UI","Tahoma",sans-serif;
+  --serif:"BookSerif","BookSans",Georgia,serif;
+  --mono:"BookMono","BookSans",Consolas,monospace;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:16.5px;line-height:1.8}
+a{color:var(--red-d)}
+a:hover{color:var(--red)}
+
+/* ---------- layout ---------- */
+.topbar{position:sticky;top:0;z-index:10;background:rgba(255,253,249,.96);backdrop-filter:blur(6px);border-bottom:1px solid var(--line)}
+.topbar .in{max-width:1180px;margin:0 auto;padding:8px 22px;display:flex;align-items:center;gap:14px;font-size:14px}
+.topbar .brand{font-weight:700;text-decoration:none;color:var(--ink);display:flex;align-items:center;gap:8px}
+.topbar .brand i{display:inline-block;width:26px;height:26px;border-radius:6px;background:var(--red);color:#fff;font-style:normal;font-size:12px;line-height:26px;text-align:center}
+.topbar .sp{flex:1}
+.topbar a.nav{text-decoration:none;color:var(--mut);padding:3px 10px;border-radius:6px;border:1px solid var(--line);background:#fff}
+.topbar a.nav:hover{color:var(--red);border-color:var(--red-b)}
+.wrap{max-width:1180px;margin:0 auto;display:grid;grid-template-columns:250px minmax(0,1fr);gap:28px;padding:26px 22px 60px}
+.toc{position:sticky;top:62px;align-self:start;max-height:calc(100vh - 80px);overflow:auto;font-size:13.5px;line-height:1.5;padding-right:6px}
+.toc h4{margin:0 0 8px;font-size:12px;letter-spacing:.08em;color:var(--mut);text-transform:uppercase}
+.toc ol{list-style:none;margin:0;padding:0}
+.toc li{margin:1px 0}
+.toc a{display:block;text-decoration:none;color:var(--ink);padding:4px 8px;border-radius:6px}
+.toc a:hover{background:#fff}
+.toc a.cur{background:var(--red);color:#fff}
+.toc .sec{margin:4px 0 10px 10px;border-left:2px solid var(--line)}
+.toc .sec a{color:var(--mut);font-size:12.8px;padding:2px 10px}
+.toc .sec a:hover{color:var(--red)}
+.page{background:var(--paper);border:1px solid var(--line);border-radius:4px;box-shadow:0 1px 2px rgba(0,0,0,.04),0 8px 30px rgba(40,30,10,.06);padding:56px 64px 48px;min-width:0}
+
+/* ---------- chapter head ---------- */
+.chap-head{border-bottom:2px solid var(--ink);padding-bottom:18px;margin-bottom:30px;position:relative}
+.chap-no{font-family:var(--sans);font-size:13px;letter-spacing:.2em;color:var(--red);font-weight:700;text-transform:uppercase}
+.chap-head h1{font-family:var(--serif);font-size:38px;line-height:1.3;margin:6px 0 8px;font-weight:700}
+.chap-head .lead{color:var(--mut);font-size:17px;margin:0}
+.chap-head .big{position:absolute;right:0;top:-18px;font-family:var(--serif);font-size:110px;line-height:1;color:var(--red-l);font-weight:700;z-index:0;user-select:none}
+.chap-head > *:not(.big){position:relative;z-index:1}
+.goals{background:#fff;border:1px solid var(--line);border-left:4px solid var(--red);border-radius:6px;padding:12px 20px;margin:0 0 30px}
+.goals b{color:var(--red-d)}
+.goals ul{margin:4px 0 0;padding-left:20px}
+
+h2{font-family:var(--serif);font-size:25px;margin:44px 0 12px;line-height:1.35;scroll-margin-top:70px}
+h2 .n{color:var(--red);margin-right:10px;font-family:var(--sans);font-weight:700}
+h3{font-size:18.5px;margin:28px 0 8px;scroll-margin-top:70px}
+p{margin:0 0 14px}
+ul,ol{padding-left:24px;margin:0 0 14px}
+li{margin:3px 0}
+strong{font-weight:700}
+code{font-family:var(--mono);font-size:.86em;background:#f1eee8;border:1px solid #e6e1d7;border-radius:4px;padding:0 5px;white-space:nowrap}
+pre{background:var(--code-bg);color:var(--code-ink);border-radius:8px;padding:16px 18px;overflow:auto;font-family:var(--mono);font-size:13.6px;line-height:1.65;margin:8px 0 18px;position:relative}
+pre code{background:none;border:0;padding:0;color:inherit;font-size:inherit;white-space:pre}
+pre[data-file]{padding-top:36px}
+pre[data-file]::before{content:attr(data-file);position:absolute;top:0;left:0;right:0;padding:6px 18px;font-size:12px;color:#9aa6b8;background:#262e3c;border-radius:8px 8px 0 0}
+.c-k{color:#ff8fa3}.c-t{color:#7cc4ff}.c-c{color:#7d8a9c;font-style:italic}.c-n{color:#ffc66d}.c-s{color:#a5e08a}.c-p{color:#c9a6ff}
+
+table{border-collapse:collapse;width:100%;margin:8px 0 20px;font-size:14.6px;line-height:1.55;background:#fff}
+th{background:#f3f0ea;text-align:left;font-weight:600;padding:8px 12px;border:1px solid var(--line)}
+td{padding:7px 12px;border:1px solid var(--line);vertical-align:top}
+td.m,th.m,.m{font-family:var(--mono);font-size:.92em}
+tr.hl td{background:var(--red-l)}
+caption{caption-side:top;text-align:left;font-size:13.5px;color:var(--mut);padding:0 0 6px}
+
+.box{border-radius:8px;padding:12px 18px 10px;margin:14px 0 20px;border:1px solid}
+.box > b:first-child{display:block;margin-bottom:2px}
+.box p:last-child,.box ul:last-child{margin-bottom:4px}
+.note{background:var(--blue-l);border-color:#c9dbf6}
+.note > b:first-child{color:var(--blue)}
+.warn{background:var(--red-l);border-color:var(--red-b)}
+.warn > b:first-child{color:var(--red-d)}
+.tip{background:var(--green-l);border-color:#bfe3cf}
+.tip > b:first-child{color:var(--green)}
+.std{background:var(--amber-l);border-color:#f0d5a8}
+.std > b:first-child{color:var(--amber)}
+
+.formula{background:#fff;border:1px dashed #c9c2b4;border-radius:8px;padding:12px 18px;margin:10px 0 18px;font-family:var(--mono);font-size:14.5px;line-height:1.9}
+.formula .lbl{font-family:var(--sans);font-size:12.5px;color:var(--mut);display:block}
+figure{margin:18px 0 24px;text-align:center}
+figure svg{max-width:100%;height:auto}
+figcaption{font-size:13.5px;color:var(--mut);margin-top:6px}
+.steps{counter-reset:s;list-style:none;padding-left:0}
+.steps > li{counter-increment:s;position:relative;padding-left:42px;margin:10px 0}
+.steps > li::before{content:counter(s);position:absolute;left:0;top:2px;width:28px;height:28px;border-radius:50%;background:var(--ink);color:#fff;font-weight:700;font-size:13.5px;text-align:center;line-height:28px}
+.ex{background:#fff;border:1px solid var(--line);border-radius:8px;padding:14px 20px;margin:24px 0}
+.ex h3{margin-top:0}
+.kv{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:10px 0 22px}
+.kv div{background:#fff;border:1px solid var(--line);border-radius:8px;padding:8px 12px}
+.kv span{display:block;font-size:12.5px;color:var(--mut)}
+.kv b{font-size:22px}
+.kv small{font-size:13px;color:var(--mut)}
+
+.pager{display:flex;justify-content:space-between;gap:16px;margin-top:50px;padding-top:20px;border-top:1px solid var(--line)}
+.pager a{flex:1;text-decoration:none;border:1px solid var(--line);border-radius:8px;padding:10px 16px;background:#fff;color:var(--ink)}
+.pager a:hover{border-color:var(--red-b)}
+.pager small{display:block;color:var(--mut);font-size:12.5px}
+.pager .nx{text-align:right}
+.foot{text-align:center;color:var(--mut);font-size:12.5px;margin-top:26px}
+
+/* ---------- cover / index ---------- */
+.cover{background:var(--ink);color:#fff;border-radius:4px;padding:70px 64px 56px;position:relative;overflow:hidden;margin-bottom:30px}
+.cover::after{content:"";position:absolute;right:-90px;top:-90px;width:360px;height:360px;border-radius:50%;border:44px solid var(--red);opacity:.9}
+.cover .k{letter-spacing:.25em;font-size:13px;color:#f3a3ae;font-weight:700}
+.cover h1{font-family:var(--serif);font-size:46px;line-height:1.25;margin:14px 0 6px;position:relative;z-index:1}
+.cover h1 span{color:#ff6b80}
+.cover p{color:#cfd5df;font-size:17px;max-width:640px;position:relative;z-index:1}
+.cover .meta{margin-top:36px;font-size:13.5px;color:#9aa4b4}
+.chaplist{list-style:none;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.chaplist a{display:flex;gap:14px;text-decoration:none;color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:8px;padding:12px 16px;height:100%}
+.chaplist a:hover{border-color:var(--red-b);box-shadow:0 2px 10px rgba(200,16,46,.08)}
+.chaplist .no{font-family:var(--serif);font-size:28px;font-weight:700;color:var(--red);line-height:1.1;min-width:36px}
+.chaplist b{display:block;font-size:16px}
+.chaplist small{color:var(--mut);font-size:13.2px;line-height:1.5;display:block}
+
+@media (max-width:900px){
+  .wrap{grid-template-columns:1fr}
+  .toc{position:static;max-height:none}
+  .page{padding:30px 22px}
+  .chaplist{grid-template-columns:1fr}
+  .kv{grid-template-columns:1fr 1fr}
+}
+@media print{
+  body{background:#fff;font-size:11pt}
+  .topbar,.toc,.pager{display:none}
+  .wrap{display:block;padding:0;max-width:none}
+  .page{border:0;box-shadow:none;padding:0}
+  pre{white-space:pre-wrap;break-inside:avoid}
+  .box,.formula,figure,table,.ex{break-inside:avoid}
+  h2,h3{break-after:avoid}
+  @page{size:A4;margin:16mm 15mm}
+}
